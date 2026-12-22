@@ -6,9 +6,19 @@ Take a long chat into a fresh session without losing the correction buried halfw
 
 Use OpenClaw 2026.12.16 or later on Node 24.16+ (24.x) or 26.1+.
 
-    openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.0.tgz --force --accept-capabilities
+Install the plugin from ClawHub on the machine running the Gateway.
 
-Run this from the folder containing the downloaded archive after reviewing the source. The local install flag confirms the archive and can replace an existing copy. This accepts the native Control UI module, which shares your authenticated Gateway access. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions and reload the Control UI. Open **Pages → Context Surgeon** or visit `/plugin?plugin=context-surgeon&id=review` on that Gateway. If the page is missing, check that the plugin is enabled and the Gateway permits third-party Control UI modules.
+```sh
+openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept-capabilities
+```
+
+This accepts the native Control UI module, which shares your authenticated Gateway access. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions and reload the Control UI. Open **Pages → Context Surgeon** or visit `/plugin?plugin=context-surgeon&id=review` on that Gateway. If the page is missing, check that the plugin is enabled and the Gateway permits third-party Control UI modules.
+
+For a local installation, download the [v0.2.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.2.0) and review the source first. The local archive confirmation flag can replace an existing installation.
+
+```sh
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.0.tgz --force --accept-capabilities
+```
 
 ## Test memory retention
 
