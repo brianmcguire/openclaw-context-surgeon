@@ -1,5 +1,9 @@
 import {
-  allocation,
+  groups,
+  group,
+  tokenMap,
+  trim,
+  content,
   estimate,
   handoff,
   retention,
@@ -42,7 +46,9 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
   const live = create("div");
   const bars = create("div");
   const largest = create("div");
-  chart.append(create("h2", "Context window"), live, bars, largest);
+  chart.append(create("h2", "Context window"), bars, live, largest);
+  const detail = create("div");
+  detail.className = "cs-detail";
   const tests = create("section");
   const score = create("strong");
   score.setAttribute("role", "status");
@@ -65,6 +71,7 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
     create("h2", "Memory retention"),
     score,
     results,
+    detail,
     form,
     feedback,
     create(
@@ -76,39 +83,129 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
   let checks: Check[] = [];
   let parts: Part[] = [];
 
+  let selected = 0,
+    column = 2,
+    segment = 0;
   function test() {
     const rows = retention(parts, checks);
-    score.textContent = rows.length
-      ? rows.filter((r) => r.retained).length +
-        " / " +
-        rows.length +
-        " phrases retained"
-      : "Add a question and a phrase from the original chat.";
+    const autoParts = trim(parts.map((p) => ({ ...p, mode: "keep" })));
+    const automatic = retention(autoParts, checks);
+    const kept = rows.filter((r) => r.retained).length;
+    score.replaceChildren();
+    const count = create(
+      "b",
+      rows.length ? Math.round((100 * kept) / rows.length) + "%" : "—",
+    );
+    score.append(
+      count,
+      create(
+        "span",
+        rows.length
+          ? kept + " / " + rows.length + " phrases retained"
+          : "Add a question and a phrase from the original chat.",
+      ),
+    );
     results.replaceChildren();
-    for (const [j, row] of rows.entries()) {
-      const line = create("div");
-      line.className = "cs-check";
-      const title = create("div");
-      title.append(
-        create("strong", row.question),
-        create("small", "№ " + (row.index + 1) + " · " + row.phrase),
+    detail.replaceChildren();
+    detail.hidden = !rows.length;
+    if (!rows.length) return;
+    const table = create("table");
+    table.setAttribute("aria-label", "Memory retention results");
+    const phases = ["Original", "Auto", "Draft"];
+    const header = table.createTHead().insertRow();
+    for (const title of ["Question", ...phases])
+      header.append(create("th", title));
+    const body = table.createTBody();
+    const buttons: HTMLButtonElement[][] = [];
+    const choose = (index: number, phase: number) => {
+      selected = index;
+      column = phase;
+      const row = rows[index];
+      buttons.forEach((line, j) =>
+        line.forEach((button, k) =>
+          button.setAttribute(
+            "aria-pressed",
+            String(j === index && k === phase),
+          ),
+        ),
       );
-      const status = create("span", row.retained ? "Kept" : "Lost");
-      const show = action(row.retained ? "View" : "Restore & pin", () =>
+      const available = [row.original, automatic[index].retained, row.retained][
+        phase
+      ];
+      const show = action(row.retained ? "View source" : "Restore & pin", () =>
         row.retained ? go(row.index) : pin(row.index),
       );
-      show.setAttribute("aria-label", show.textContent + " · " + row.question);
-      const remove = action("×", () => {
-        checks.splice(j, 1);
+      show.setAttribute(
+        "aria-label",
+        (row.retained ? "View" : "Restore & pin") + " · " + row.question,
+      );
+      const remove = action("Remove check", () => {
+        checks.splice(index, 1);
+        selected = 0;
+        column = 2;
         feedback.textContent = "";
         test();
         question.focus();
       });
       remove.setAttribute("aria-label", "Remove check · " + row.question);
-      line.dataset.kept = String(row.retained);
-      line.append(title, status, show, remove);
-      results.append(line);
-    }
+      detail.replaceChildren(
+        create("strong", row.question),
+        create("small", "Expected · " + row.phrase),
+        create(
+          "p",
+          phases[phase] +
+            " · Message " +
+            (row.index + 1) +
+            (available ? " retains the phrase." : " is missing the phrase."),
+        ),
+        show,
+        remove,
+      );
+    };
+    rows.forEach((row, j) => {
+      const line = body.insertRow();
+      const th = create("th", row.question);
+      th.scope = "row";
+      line.append(th);
+      buttons.push(
+        [row.original, automatic[j].retained, row.retained].map((pass, k) => {
+          const btn = action(pass ? "100%" : "0%", () => choose(j, k));
+          btn.dataset.pass = String(pass);
+          btn.setAttribute(
+            "aria-label",
+            row.question +
+              " · " +
+              phases[k] +
+              " · " +
+              (pass ? "retained" : "lost"),
+          );
+          btn.onkeydown = (e) => {
+            const next = (
+              {
+                ArrowUp: buttons[j - 1]?.[k],
+                ArrowDown: buttons[j + 1]?.[k],
+                ArrowLeft: buttons[j][k - 1],
+                ArrowRight: buttons[j][k + 1],
+              } as Record<string, HTMLButtonElement>
+            )[e.key];
+            if (next) {
+              e.preventDefault();
+              next.focus();
+            }
+          };
+          line.insertCell().append(btn);
+          return btn;
+        }),
+      );
+    });
+    results.append(
+      table,
+      create(
+        "small",
+        "Auto previews Shorten older replies on the original messages.",
+      ),
+    );
+    choose(Math.min(selected, rows.length - 1), column);
   }
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -129,31 +226,115 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
       return;
     }
     checks.push({ question: q, phrase: p, index });
+    selected = checks.length - 1;
+    column = 2;
     question.value = phrase.value = "";
     feedback.textContent =
       "Checking the last matching message, № " + (index + 1) + ".";
     test();
     question.focus();
   };
-  function bar(name: string, values: number[], scale: number) {
-    const group = create("div");
-    group.className = "cs-breakdown";
-    const total = values.reduce((a, b) => a + b, 0);
-    group.append(create("strong", name + " · " + fmt(total) + " est. tokens"));
-    const strip = create("div");
-    strip.className = "cs-strip";
+  function draw(target: number) {
+    const { counts, tiles, used, scale } = tokenMap(parts, target);
+    const summary = create("strong");
+    summary.append(
+      create("b", fmt(used)),
+      create(
+        "span",
+        " / " +
+          fmt(target) +
+          " target · " +
+          ((100 * used) / target).toFixed(1) +
+          "%",
+      ),
+    );
+    const map = create("div");
+    map.className = "cs-pixels";
+    map.setAttribute("aria-hidden", "true");
     const key = create("div");
-    key.className = "cs-legend";
-    values.forEach((n, i) => {
-      const seg = create("span");
-      seg.style.width = (100 * n) / Math.max(1, scale) + "%";
-      strip.append(seg);
-      key.append(
-        create("span", ["User", "Assistant", "Labels"][i] + " " + fmt(n)),
+    key.className = "cs-key";
+    const selectedDetail = create("div");
+    selectedDetail.className = "cs-detail";
+    function pick(i: number) {
+      segment = i;
+      Array.from(key.children).forEach((button, k) =>
+        button.setAttribute("aria-pressed", String(k === i)),
       );
+      const items = parts
+        .map((p, n) => ({ p, n }))
+        .filter(({ p }) => group(p) === i && content(p))
+        .sort((a, b) => content(b.p).length - content(a.p).length);
+      selectedDetail.replaceChildren(
+        create("strong", groups[i] + " · " + fmt(counts[i]) + " tokens"),
+      );
+      if (i >= 4 || !items.length) {
+        selectedDetail.append(
+          create(
+            "small",
+            i === 4
+              ? "Handoff headings, role labels and separators."
+              : i === 5
+                ? "Space left in the selected handoff target."
+                : "No matching draft messages.",
+          ),
+        );
+        return;
+      }
+      selectedDetail.append(create("small", "Largest messages in this group"));
+      for (const { p, n } of items.slice(0, 3))
+        selectedDetail.append(
+          action(
+            "№ " + (n + 1) + " · " + fmt(estimate(content(p))) + " tokens",
+            () => go(n),
+          ),
+        );
+    }
+    for (const i of tiles) {
+      const cell = create("i");
+      cell.dataset.category = String(i);
+      cell.title = groups[i];
+      map.append(cell);
+    }
+    map.onclick = (e) => {
+      const i = Number((e.target as HTMLElement).dataset.category);
+      if (i >= 0) pick(i);
+    };
+    groups.forEach((title, i) => {
+      const btn = action(title, () => pick(i));
+      const swatch = create("i");
+      swatch.dataset.category = String(i);
+      btn.prepend(swatch);
+      btn.append(create("span", fmt(counts[i])));
+      key.append(btn);
     });
-    group.append(strip, key);
-    return group;
+    pick(segment);
+    bars.replaceChildren(
+      summary,
+      map,
+      key,
+      create(
+        "small",
+        "Estimated draft · ≈ " +
+          Number((scale / 384).toFixed(1)) +
+          " tokens per square",
+      ),
+      selectedDetail,
+    );
+  }
+  function usageLabel(row?: Parameters<typeof sessionUsage>[0]) {
+    const usage = sessionUsage(row);
+    live.replaceChildren(
+      create(
+        "small",
+        usage
+          ? "Gateway · " +
+              fmt(usage.used) +
+              " / " +
+              fmt(usage.limit) +
+              " context tokens"
+          : "No fresh Gateway context total.",
+      ),
+    );
   }
   return {
     panel,
@@ -165,69 +346,39 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
       checks = example ? exampleChecks.map((c) => ({ ...c })) : [];
       parts = input;
       question.value = phrase.value = feedback.textContent = "";
-      const usage = sessionUsage(row);
-      live.replaceChildren();
-      if (usage) {
-        const meter = create("meter");
-        meter.max = Math.max(usage.limit, usage.used);
-        meter.value = usage.used;
-        meter.setAttribute("aria-label", "Reported session usage");
-        live.append(
-          create(
-            "strong",
-            "Gateway · " +
-              fmt(usage.used) +
-              " / " +
-              fmt(usage.limit) +
-              " tokens",
-          ),
-          meter,
+      segment = selected = 0;
+      column = 2;
+      if (example)
+        live.replaceChildren(
+          create("small", "Fictional handoff · Night Train"),
         );
-      } else
-        live.append(
-          create(
-            "small",
-            example
-              ? "Example · the bars show visible handoff text."
-              : "No fresh Gateway usage total. Showing the visible handoff only.",
-          ),
-        );
-      live.append(
-        create(
-          "small",
-          "The estimates below exclude hidden prompts, tool calls and media.",
-        ),
-      );
+      else usageLabel(row);
     },
-    update(input: Part[], draft: string) {
+    usageLabel,
+    update(input: Part[], draft: string, target: number) {
       parts = input;
       panel.hidden = !parts.length;
       if (!parts.length) {
         live.replaceChildren();
         bars.replaceChildren();
         results.replaceChildren();
+        detail.replaceChildren();
         largest.replaceChildren();
         return;
       }
       const original = parts.map((p): Part => ({ ...p, mode: "keep" }));
       const before = handoff(original);
-      const scale = Math.max(estimate(before), estimate(draft));
-      bars.replaceChildren(
-        bar("Original", allocation(original, before), scale),
-        bar("Draft", allocation(parts, draft), scale),
+      draw(target);
+      largest.replaceChildren(
+        create(
+          "small",
+          "Original " +
+            fmt(estimate(before)) +
+            " → draft " +
+            fmt(estimate(draft)) +
+            " estimated tokens. Hidden prompts, tool calls and media are excluded.",
+        ),
       );
-      largest.replaceChildren(create("small", "Largest original messages"));
-      const ranked = parts
-        .map((p, i) => ({ p, i }))
-        .sort((a, b) => b.p.text.length - a.p.text.length)
-        .slice(0, 3);
-      for (const { p, i } of ranked)
-        largest.append(
-          action(
-            "№ " + (i + 1) + " · " + p.role + " · " + fmt(estimate(p.text)),
-            () => go(i),
-          ),
-        );
       test();
     },
   };

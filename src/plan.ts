@@ -151,3 +151,36 @@ export function sessionUsage(row?: {
     ? { used, limit }
     : null;
 }
+
+// The map uses disjoint categories and the same rounding as the handoff estimate.
+export const groups = [
+  "Assistant",
+  "User",
+  "Pinned",
+  "Excerpts",
+  "Labels",
+  "Free",
+];
+export function group(p: Part) {
+  return p.mode === "pin"
+    ? 2
+    : p.mode === "shorten"
+      ? 3
+      : p.role === "user"
+        ? 1
+        : 0;
+}
+export function tokenMap(parts: Part[], target: number) {
+  const sizes = [0, 0, 0, 0];
+  for (const p of parts) sizes[group(p)] += content(p).length;
+  let chars = 0;
+  const stops = sizes.map((n) => estimateLength((chars += n)));
+  const used = estimate(handoff(parts));
+  const scale = Math.max(used, target, 1);
+  stops.push(used, scale);
+  const counts = stops.map((end, i) => end - (stops[i - 1] ?? 0));
+  const tiles = Array.from({ length: 384 }, (_, i) =>
+    stops.findIndex((n) => n > ((i + 0.5) * scale) / 384),
+  );
+  return { counts, tiles, used, scale };
+}

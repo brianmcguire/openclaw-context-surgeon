@@ -109,3 +109,24 @@ test("only fresh complete session totals are shown", () => {
   ])
     assert.equal(sessionUsage(val), null);
 });
+
+import { tokenMap } from "../dist/plan.js";
+test("the heatmap accounts for every category once, including pinned and cut messages", () => {
+  const parts = readParts([correction, reply, correction, reply, reply]);
+  parts[2].mode = "pin";
+  parts[3].mode = "shorten";
+  parts[4].mode = "cut";
+  for (const target of [1, 2048, 98304]) {
+    const map = tokenMap(parts, target);
+    assert.equal(map.tiles.length, 384);
+    assert.ok(map.tiles.every((n) => n >= 0 && n < 6));
+    assert.equal(
+      map.counts.reduce((a, b) => a + b, 0),
+      Math.max(map.used, target),
+    );
+    assert.equal(map.used, estimate(handoff(parts)));
+    assert.equal(map.counts[5], Math.max(0, target - map.used));
+    assert.equal(map.counts[0], estimate(reply.content));
+  }
+  assert.ok(tokenMap([], 512).tiles.every((x) => x === 5));
+});

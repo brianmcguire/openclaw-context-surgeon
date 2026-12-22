@@ -61,6 +61,44 @@ export default defineControlUiPlugin({
         let connected = ctx.host.connection.connected;
         const root = el("section");
         root.className = "cs-review";
+        const themes = el("div");
+        themes.className = "cs-themes";
+        themes.setAttribute("role", "group");
+        themes.setAttribute("aria-label", "Colour mode");
+        const mode = window.matchMedia("(prefers-color-scheme: dark)");
+        let manual = false;
+        function paint(name: string) {
+          root.dataset.colour = name;
+          for (const b of Array.from(themes.children))
+            b.setAttribute("aria-pressed", String(b.textContent === name));
+        }
+        function follow() {
+          if (manual) return;
+          const theme = document.documentElement.dataset.theme;
+          paint(
+            theme === "dark" || (theme !== "light" && mode.matches)
+              ? "Ink"
+              : "Pop",
+          );
+        }
+        for (const name of ["Pop", "Mono", "Night", "Ink"]) {
+          const choice = button(name, () => {
+            manual = true;
+            paint(name);
+          });
+          choice.prepend(el("i"));
+          themes.append(choice);
+        }
+        const titleRow = el("div");
+        titleRow.className = "cs-title";
+        titleRow.append(el("h1", "Context Surgeon"), themes);
+        follow();
+        mode.addEventListener("change", follow);
+        const themeObserver = new MutationObserver(follow);
+        themeObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-theme"],
+        });
         const source = el("select");
         source.setAttribute("aria-label", "Source session");
         const status = el("p");
@@ -86,7 +124,7 @@ export default defineControlUiPlugin({
         const budget = el("select");
         for (const n of [256, 512, 1024, 2048, 4096, 8192, 16384, 32768])
           budget.add(new Option(number(n), String(n)));
-        budget.value = "2048";
+        budget.value = "512";
         const target = el("label", "Target in tokens ");
         target.append(budget);
         const risk = el("p");
@@ -142,7 +180,7 @@ export default defineControlUiPlugin({
           check.hidden = !r.affected.length;
           confirm.checked = false;
           preview.value = r.draft;
-          lab.update(parts, r.draft);
+          lab.update(parts, r.draft, limit);
           feedback.textContent = "";
           copy.disabled = !r.draft || r.blank || !!r.affected.length;
           confirm.onchange = () => {
@@ -308,9 +346,10 @@ export default defineControlUiPlugin({
           copy,
           feedback,
         );
+        header.append(target);
         workspace.append(list, aside);
         root.append(
-          el("h1", "Context Surgeon"),
+          titleRow,
           el(
             "p",
             "Prepare a shorter handoff for a fresh chat. This snapshot covers visible conversation text only. Nothing changes in the original session.",
@@ -333,8 +372,37 @@ export default defineControlUiPlugin({
             ? "Choose a session or refresh the list."
             : "Disconnected. Snapshot cleared.";
         });
+        let refreshing = false;
+        const timer = window.setInterval(async () => {
+          if (
+            !connected ||
+            refreshing ||
+            !source.value ||
+            !parts.length ||
+            document.hidden ||
+            ctx.signal.aborted
+          )
+            return;
+          const request = generation;
+          const key = source.value;
+          refreshing = true;
+          try {
+            await ctx.host.sessions.refresh();
+            if (request === generation && !ctx.signal.aborted)
+              lab.usageLabel(
+                ctx.host.sessions.rows.find((row) => row.key === key),
+              );
+          } catch {
+            if (request === generation && !ctx.signal.aborted) lab.usageLabel();
+          } finally {
+            refreshing = false;
+          }
+        }, 15000);
         return {
           dispose() {
+            window.clearInterval(timer);
+            themeObserver.disconnect();
+            mode.removeEventListener("change", follow);
             stop();
             clear();
             root.remove();
@@ -346,6 +414,7 @@ export default defineControlUiPlugin({
       id: "review",
       label: "Context Surgeon",
       page: { id: "review" },
+      defaultVisible: true,
       icon: "activity",
     });
     return () => {

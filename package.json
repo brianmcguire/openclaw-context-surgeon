@@ -1,6 +1,6 @@
 {
   "name": "@brianmcguire/openclaw-context-surgeon",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Review visible OpenClaw history, protect critical instructions and build a smaller handoff for a new session.",
   "repository": "github:brianmcguire/openclaw-context-surgeon",
   "author": "Brian McGuire",
@@ -11,7 +11,8 @@
     "dist/ui",
     "openclaw.plugin.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && esbuild src/control-ui.ts --bundle --format=esm --target=es2022 --outdir=dist/ui",
