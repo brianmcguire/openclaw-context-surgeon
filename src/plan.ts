@@ -98,6 +98,12 @@ export function trim(parts: Part[]) {
   );
 }
 
+// Capture the automatic comparison once when loading an unedited snapshot.
+// Draft edits, including changes to the excerpt itself, must never affect it.
+export function automaticBaseline(snapshot: Part[]) {
+  return trim(snapshot.map((part) => ({ ...part })));
+}
+
 // Checks are intentionally scoped to their original message. A coincidental
 // match in another reply or in a generated handoff header cannot pass a test.
 export type Check = { question: string; phrase: string; index: number };

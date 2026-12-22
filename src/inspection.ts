@@ -2,7 +2,7 @@ import {
   groups,
   group,
   tokenMap,
-  trim,
+  automaticBaseline,
   content,
   estimate,
   handoff,
@@ -82,13 +82,13 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
   panel.append(chart, tests);
   let checks: Check[] = [];
   let parts: Part[] = [];
+  let autoParts: Part[] = [];
 
   let selected = 0,
     column = 2,
     segment = 0;
   function test() {
     const rows = retention(parts, checks);
-    const autoParts = trim(parts.map((p) => ({ ...p, mode: "keep" })));
     const automatic = retention(autoParts, checks);
     const kept = rows.filter((r) => r.retained).length;
     score.replaceChildren();
@@ -345,6 +345,7 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
     ) {
       checks = example ? exampleChecks.map((c) => ({ ...c })) : [];
       parts = input;
+      autoParts = automaticBaseline(input);
       question.value = phrase.value = feedback.textContent = "";
       segment = selected = 0;
       column = 2;

@@ -22,15 +22,15 @@ Open **Pages → Context Surgeon**. The fictional Night Train order is ready to 
 
 **1. Inspect the original in Pop.** The handoff uses an estimated 506 of 512 tokens. All five checked phrases are present. Select **Assistant** on the heatmap to find the long stock report. The **Auto** column already warns that shortening will drop the final box count.
 
-![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.4/docs/dashboard-pop.png)
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.5/docs/dashboard-pop.png)
 
 **2. Choose Shorten older replies.** The draft drops to an estimated 123 tokens. Four of five checks pass. Select the failed **Draft** cell for “Was the final box counted?” to see the missing phrase, `Box 32 · A3`. Here the same dashboard is shown in Ink.
 
-![Dark dashboard with 123 tokens and the missing stock record selected in the results table](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.4/docs/dashboard-ink.png)
+![Dark dashboard with 123 tokens and the missing stock record selected in the results table](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.5/docs/dashboard-ink.png)
 
 **3. Recover the detail.** Choose **Restore & pin** to bring back the entire stock report. All five checks pass again, but the full report costs space. For a shorter alternative, choose **Keep** to unlock the message, then **Excerpt**. Copy the complete final stock line into the excerpt and check the result again. Read the surrounding text to make sure the line still makes sense.
 
-The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.2.4/docs/dashboard-night.png).
+The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.2.5/docs/dashboard-night.png).
 
 ## Install
 
@@ -42,10 +42,10 @@ openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept
 
 This accepts a native Control UI module that shares your authenticated Gateway access. Review the plugin before installing. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions, reload the Control UI and open **Pages → Context Surgeon**. The direct path on your Gateway is `/plugin?plugin=context-surgeon&id=review`.
 
-For a local installation, download the [v0.2.4 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.2.4) and review the source first. The local archive confirmation flag can replace an existing installation.
+For a local installation, download the [v0.2.5 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.2.5) and review the source first. The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.4.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.5.tgz --force --accept-capabilities
 ```
 
 ## Use your own session
@@ -76,6 +76,8 @@ Estimates use one token per four UTF-16 code units of formatted text. Actual tok
 | **Original** | The phrase is present in the loaded source message. |
 | **Auto** | The phrase would survive automatic shortening of the original snapshot, before your edits or pins. |
 | **Draft** | The phrase survives in the current version of that same message. |
+
+**Auto stays fixed for each check while you edit.** For example, after you put the missing stock line back into the Night Train excerpt, Draft passes all five checks while Auto still passes four. If you see Auto change when you type in an excerpt, update to v0.2.5 or later.
 
 The score is the percentage of checks passing in **Draft**. Each check matches exact, case-sensitive text in the **last original message** containing the phrase. A copy elsewhere cannot rescue a failed check. Use a longer phrase if several messages repeat the same words.
 

@@ -130,3 +130,29 @@ test("the heatmap accounts for every category once, including pinned and cut mes
   }
   assert.ok(tokenMap([], 512).tiles.every((x) => x === 5));
 });
+
+import { automaticBaseline } from "../dist/plan.js";
+
+test("Auto keeps the original excerpts when a draft is edited or pinned", () => {
+  const snapshot = readParts([
+    { role: "assistant", content: "Stock. ".repeat(60) + "Box 32" },
+    correction,
+    reply,
+  ]);
+  const baseline = automaticBaseline(snapshot);
+  const checks = ["Stock.", "Box 32"].map((phrase) => ({
+    phrase, question: "Which record?", index: 0,
+  }));
+  const flags = (parts) => retention(parts, checks).map((row) => row.retained);
+  const draft = trim(snapshot);
+  assert.deepEqual(flags(baseline), [true, false]);
+  draft[0].brief = "Box 32";
+  assert.deepEqual(flags(draft), [false, true]);
+  assert.deepEqual(flags(baseline), [true, false]);
+  draft[0].mode = "pin";
+  assert.deepEqual(flags(draft), [true, true]);
+  assert.deepEqual(flags(baseline), [true, false]);
+  draft[1].mode = "cut";
+  assert.equal(baseline[1].mode, "keep");
+  assert.deepEqual(automaticBaseline([]), []);
+});
