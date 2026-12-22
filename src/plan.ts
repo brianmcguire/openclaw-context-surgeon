@@ -7,7 +7,10 @@ export type Part = {
 };
 
 export function estimate(text: string) {
-  return Math.ceil(text.length / 4);
+  return estimateLength(text.length);
+}
+function estimateLength(length: number) {
+  return Math.ceil(length / 4);
 }
 
 // Only display text blocks. Never stringify arbitrary tool, thinking or image payloads.
@@ -93,4 +96,58 @@ export function trim(parts: Part[]) {
       ? { ...part, mode: "shorten" }
       : part,
   );
+}
+
+// Checks are intentionally scoped to their original message. A coincidental
+// match in another reply or in a generated handoff header cannot pass a test.
+export type Check = { question: string; phrase: string; index: number };
+export function retention(parts: Part[], checks: Check[]) {
+  return checks.map(({ index, phrase, question }) => {
+    const part = parts[index];
+    const original = !!(part && phrase.trim() && part.text.includes(phrase));
+    return {
+      question,
+      index,
+      phrase,
+      original,
+      retained: original && content(part).includes(phrase),
+    };
+  });
+}
+export function allocation(parts: Part[], draft: string) {
+  const user = parts.reduce(
+    (n, p) => n + (p.role === "user" ? content(p).length : 0),
+    0,
+  );
+  const assistant = parts.reduce(
+    (n, p) => n + (p.role === "assistant" ? content(p).length : 0),
+    0,
+  );
+  // Round cumulative boundaries so the three categories sum to the draft.
+  return [
+    estimateLength(user),
+    estimateLength(user + assistant) - estimateLength(user),
+    estimate(draft) - estimateLength(user + assistant),
+  ];
+}
+
+export function sessionUsage(row?: {
+  totalTokens?: number;
+  totalTokensFresh?: boolean;
+  contextTokens?: number;
+}) {
+  const {
+    totalTokens: used,
+    contextTokens: limit,
+    totalTokensFresh: fresh,
+  } = row ?? {};
+  return fresh === true &&
+    typeof used === "number" &&
+    Number.isSafeInteger(used) &&
+    used >= 0 &&
+    typeof limit === "number" &&
+    Number.isSafeInteger(limit) &&
+    limit > 0
+    ? { used, limit }
+    : null;
 }

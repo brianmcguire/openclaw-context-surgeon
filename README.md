@@ -6,9 +6,17 @@ Take a long chat into a fresh session without losing the correction buried halfw
 
 Use OpenClaw 2026.12.16 or later on Node 24.16+ (24.x) or 26.1+.
 
-    openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept-capabilities
+    openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.0.tgz --force --accept-capabilities
 
-This accepts the native Control UI module, which shares your authenticated Gateway access. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions and reload the Control UI. Open **Pages → Context Surgeon** or visit `/plugin?plugin=context-surgeon&id=review` on that Gateway. If the page is missing, check that the plugin is enabled and the Gateway permits third-party Control UI modules.
+Run this from the folder containing the downloaded archive after reviewing the source. The local install flag confirms the archive and can replace an existing copy. This accepts the native Control UI module, which shares your authenticated Gateway access. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions and reload the Control UI. Open **Pages → Context Surgeon** or visit `/plugin?plugin=context-surgeon&id=review` on that Gateway. If the page is missing, check that the plugin is enabled and the Gateway permits third-party Control UI modules.
+
+## Test memory retention
+
+**Night Train** includes five questions. Choose **Shorten older replies** to lose the last stock record. In **Memory retention**, select **Restore & pin** on the failed check. That restores the complete source message. Compare the new draft size with the original.
+
+For a real session, load a snapshot, enter a question and copy an exact phrase from the original text into **Expected phrase**. Choose **Add check**. Each check uses the last original message containing that phrase and looks for the same case-sensitive text in the draft of that message. It does not call a model or detect misleading changes in surrounding text. Remove checks with the × button. Switching sessions clears them.
+
+**Context window** shows the Gateway's last reported total and capacity when a fresh pair is available. The two bars share a scale and show estimated user text, assistant text and framing in the original and edited handoffs. Choose one of the three largest messages to inspect it. Hidden content cannot be inferred from these estimates.
 
 ## Try a handoff
 

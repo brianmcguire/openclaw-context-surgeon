@@ -99,3 +99,112 @@
     position: static;
   }
 }
+.cs-review .cs-inspect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 1.5rem;
+  margin-block: 1.25rem;
+}
+.cs-inspect h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.cs-inspect section {
+  border-top: 2px solid currentColor;
+  padding-block: 0.85rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.65rem;
+}
+.cs-inspect small {
+  display: block;
+  line-height: 1.45;
+  margin: 0.25rem 0;
+}
+.cs-inspect button {
+  min-height: 2rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.84rem;
+  margin: 0.15rem 0.25rem 0.15rem 0;
+}
+.cs-inspect .cs-strip {
+  display: flex;
+  background: var(--border, #8884);
+  height: 1.2rem;
+  margin: 0.45rem 0;
+}
+.cs-inspect .cs-strip span,
+.cs-inspect .cs-legend span:before {
+  background: var(--color);
+}
+.cs-inspect :is(.cs-strip, .cs-legend) span:nth-child(1) {
+  --color: #397de8;
+}
+.cs-inspect :is(.cs-strip, .cs-legend) span:nth-child(2) {
+  --color: #10ac8c;
+}
+.cs-inspect :is(.cs-strip, .cs-legend) span:nth-child(3) {
+  --color: #dc9238;
+}
+.cs-inspect .cs-legend {
+  display: flex;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  font:
+    0.8rem ui-monospace,
+    monospace;
+}
+.cs-inspect .cs-legend span:before {
+  content: "";
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.35rem;
+}
+.cs-inspect .cs-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 0.4rem;
+  border-top: 1px solid var(--border, #8885);
+  font-size: 0.86rem;
+  padding: 0.25rem 0;
+}
+.cs-inspect .cs-check[data-kept="false"] {
+  border-left: 3px solid var(--cs-accent);
+  padding-left: 0.5rem;
+}
+.cs-inspect form {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.cs-inspect input {
+  flex: 1 1 8rem;
+  min-width: 0;
+  padding: 0.5rem;
+  background: var(--panel, transparent);
+  color: inherit;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.4rem;
+  font: inherit;
+  font-size: 0.85rem;
+}
+.cs-review article:focus {
+  outline: 2px solid var(--cs-accent);
+  outline-offset: 0.2rem;
+}
+@media (max-width: 880px) {
+  .cs-review .cs-inspect {
+    grid-template-columns: 100%;
+  }
+}
+@media (max-width: 520px) {
+  .cs-inspect .cs-check {
+    grid-template-columns: 1fr auto auto;
+  }
+  .cs-inspect .cs-check > div {
+    grid-column: 1/-1;
+  }
+}

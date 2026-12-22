@@ -57,3 +57,55 @@ test("excerpts keep complete unicode code points", () => {
     "🎨".repeat(200) + "…",
   );
 });
+
+import { allocation, retention, sessionUsage, estimate } from "../dist/plan.js";
+
+test("retention checks use exact text from the selected message only", () => {
+  const rows = readParts([correction, reply, correction]);
+  const checks = [
+    {
+      index: 0,
+      question: "What is blocked?",
+      phrase: "Wait for confirmation.",
+    },
+  ];
+  assert.ok(retention(rows, checks)[0].retained);
+  rows[0].mode = "shorten";
+  rows[0].brief = "Proceed";
+  assert.equal(retention(rows, checks)[0].retained, false);
+  rows[0].mode = "pin";
+  assert.ok(retention(rows, checks)[0].retained);
+  rows[0].mode = "cut";
+  assert.equal(retention(rows, checks)[0].retained, false);
+  assert.equal(retention([], checks)[0].original, false);
+});
+test("visible allocation always adds up to the draft, including labels", () => {
+  const rows = readParts([correction, reply]);
+  for (const mode of ["keep", "shorten", "pin", "cut"]) {
+    rows[1].mode = mode;
+    const draft = handoff(rows);
+    const values = allocation(rows, draft);
+    assert.ok(values.every((v) => Number.isInteger(v) && v >= 0));
+    assert.equal(
+      values.reduce((a, b) => a + b, 0),
+      estimate(draft),
+    );
+    if (mode === "cut") assert.equal(values[1], 0);
+  }
+});
+test("only fresh complete session totals are shown", () => {
+  const row = {
+    totalTokens: 94001,
+    contextTokens: 98304,
+    totalTokensFresh: true,
+  };
+  assert.deepEqual(sessionUsage(row), { used: 94001, limit: 98304 });
+  for (const val of [
+    undefined,
+    {},
+    { ...row, totalTokensFresh: false },
+    { ...row, contextTokens: 0 },
+    { ...row, totalTokens: -1 },
+  ])
+    assert.equal(sessionUsage(val), null);
+});

@@ -7,6 +7,7 @@ import {
   type Mode,
   type Part,
 } from "./plan.js";
+import { inspection } from "./inspection.js";
 import "./control-ui.css";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
@@ -70,6 +71,15 @@ export default defineControlUiPlugin({
         workspace.className = "cs-work";
         const list = el("div");
         const aside = el("aside");
+        function go(i: number) {
+          const row = list.children.item(i) as HTMLElement | null;
+          row?.focus();
+        }
+        const lab = inspection((i) => {
+          parts[i].mode = "pin";
+          render();
+          go(i);
+        }, go);
         const total = el("strong");
         const meter = el("meter");
         meter.setAttribute("aria-label", "Estimated tokens against target");
@@ -132,6 +142,7 @@ export default defineControlUiPlugin({
           check.hidden = !r.affected.length;
           confirm.checked = false;
           preview.value = r.draft;
+          lab.update(parts, r.draft);
           feedback.textContent = "";
           copy.disabled = !r.draft || r.blank || !!r.affected.length;
           confirm.onchange = () => {
@@ -148,6 +159,8 @@ export default defineControlUiPlugin({
             const row = el("article");
             const name =
               i + 1 + " · " + (part.role === "user" ? "User" : "Assistant");
+            row.tabIndex = -1;
+            row.setAttribute("aria-label", name);
             const title = el("strong", name);
             const size = el(
               "small",
@@ -204,6 +217,7 @@ export default defineControlUiPlugin({
           generation++;
           parts = [];
           saved = [];
+          lab.load([], false);
           render();
         }
         async function load() {
@@ -221,6 +235,11 @@ export default defineControlUiPlugin({
             if (request !== generation || ctx.signal.aborted) return;
             if (!Array.isArray(result.messages)) throw new Error();
             saved = readParts(result.messages);
+            lab.load(
+              saved,
+              !key,
+              ctx.host.sessions.rows.find((row) => row.key === key),
+            );
             parts = saved.map((p) => ({ ...p }));
             status.textContent = parts.length
               ? (key ? "Visible snapshot · " : "Fictional example · ") +
@@ -299,6 +318,7 @@ export default defineControlUiPlugin({
           header,
           status,
           tools,
+          lab.panel,
           workspace,
         );
         container.append(root);
