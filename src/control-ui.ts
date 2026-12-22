@@ -1,3 +1,4 @@
+import { recover } from "./recovery.js";
 import { defineControlUiPlugin } from "openclaw/plugin-sdk/control-ui";
 import {
   estimate,
@@ -346,15 +347,106 @@ export default defineControlUiPlugin({
         confirm.type = "checkbox";
         const check = el("label", " I reviewed the changed user messages.");
         check.prepend(confirm);
-        const batch = button("Shorten older replies", () => {
-          parts = trim(parts);
+        const recovery = el("section");
+        recovery.className = "cs-recovery";
+        recovery.hidden = true;
+        const summary = el("strong");
+        summary.setAttribute("role", "status");
+        const explanation = el("small");
+        const restoredList = el("details");
+        const undo = button("Undo recovery", () => {
+          if (!beforeRecovery) return;
+          parts = beforeRecovery;
           render();
+          (recoverDraft.disabled ? reset : recoverDraft).focus();
         });
+        let beforeRecovery: Part[] | undefined;
+        recovery.append(summary, undo, explanation, restoredList);
+        function dismissRecovery() {
+          beforeRecovery = undefined;
+          recovery.hidden = true;
+          restoredList.replaceChildren();
+          restoredList.open = false;
+        }
+        function runRecovery(useChecks: boolean) {
+          const initial = useChecks ? parts : trim(parts);
+          const result = recover(
+            initial,
+            Number(budget.value),
+            useChecks ? lab.missingChecks() : [],
+          );
+          const { changes, before, after, target, tooLarge, skipped } = result;
+          if (useChecks && !changes.length && beforeRecovery) {
+            feedback.textContent =
+              "No additional passage fits or qualifies. The previous recovery can still be undone.";
+            return;
+          }
+          const snapshot = initial.map((p) => ({ ...p }));
+          parts = result.parts;
+          render();
+          beforeRecovery = changes.length ? snapshot : undefined;
+          recovery.hidden = false;
+          undo.hidden = restoredList.hidden = !changes.length;
+          const delta = after - before;
+          summary.textContent =
+            (useChecks ? "Draft recovery" : "Auto recovery") +
+            " · " +
+            (changes.length === 1
+              ? "1 passage"
+              : number(changes.length) + " passages") +
+            " restored · " +
+            (delta >= 0 ? "+" : "") +
+            number(delta) +
+            " est. tokens";
+          const notes = [
+            before > target
+              ? "Already " +
+                number(before - target) +
+                " over target. Recovery added nothing. Raise the target or shorten the draft."
+              : number(target - after) + " tokens left.",
+          ];
+          if (tooLarge && before <= target)
+            notes.push(number(tooLarge) + " did not fit.");
+          if (skipped) notes.push(number(skipped) + " left for manual review.");
+          if (
+            !useChecks &&
+            !recoverDraft.disabled &&
+            lab.missingChecks().length
+          )
+            notes.push("Use Recover to target to include failed checks.");
+          explanation.textContent = notes.join(" ");
+          if (changes.length) {
+            restoredList.append(el("summary", "Review restored passages"));
+            const items = el("ol");
+            for (const w of changes) {
+              const item = el("li");
+              item.append(
+                el(
+                  "b",
+                  "Message " + (w.index + 1) + " · " + w.kinds.join(" · "),
+                ),
+                el(
+                  "p",
+                  parts[w.index].text.slice(w.passage.start, w.passage.end),
+                ),
+              );
+              items.append(item);
+            }
+            restoredList.append(items);
+          }
+        }
+        const batch = button("Shorten older replies", () => runRecovery(false));
+        const recoverDraft = button("Recover to target", () =>
+          runRecovery(true),
+        );
+        recoverDraft.title =
+          "Restore high-priority passages and failed checks that fit the current target.";
         const reset = button("Restore all", () => {
           parts = saved.map((p) => ({ ...p }));
           render();
         });
         function update() {
+          dismissRecovery();
           const r = review(parts);
           const limit = Number(budget.value);
           total.textContent =
@@ -384,6 +476,17 @@ export default defineControlUiPlugin({
         function refreshReview(r = review(parts)) {
           const warnings = warningsFor(parts, r.omissions, lab.missingChecks());
           showOmissions(warnings);
+          recoverDraft.disabled =
+            r.after > Number(budget.value) ||
+            !warnings.some(
+              (w) =>
+                w.severity !== "Informational" &&
+                parts[w.index].mode === "shorten" &&
+                parts[w.index].role === "assistant" &&
+                w.index !==
+                  parts.findLastIndex((p) => p.role === "assistant") &&
+                !!parts[w.index].ranges,
+            );
           function syncCopy() {
             copy.disabled =
               !r.draft ||
@@ -530,10 +633,11 @@ export default defineControlUiPlugin({
         header.append(source, open, refresh);
         tools.append(
           batch,
+          recoverDraft,
           reset,
           el(
             "small",
-            " Shortening gives more space to decisions, constraints, dates and quantities. […] marks gaps. Pin essential messages.",
+            "Shortening recovers key details automatically. Recover to target also uses failed checks. […] marks gaps.",
           ),
         );
         aside.append(
@@ -564,6 +668,7 @@ export default defineControlUiPlugin({
           header,
           status,
           tools,
+          recovery,
           lab.panel,
           warnings,
           workspace,

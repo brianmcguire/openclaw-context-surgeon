@@ -595,3 +595,26 @@
   padding: .25rem .6rem;
   margin-top: .3rem;
 }
+
+.cs-review .cs-recovery {
+  margin: .6rem 0 1rem;
+  padding: .65rem .9rem;
+  background: var(--cs-panel);
+  border: 1px solid var(--cs-rule);
+  border-left: 4px solid var(--cs-action);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .25rem .6rem;
+  align-items: center;
+}
+.cs-recovery strong { font-size: .95rem; }
+.cs-review .cs-recovery button { min-height: 2rem; padding: .25rem .55rem; font-size: .85rem; }
+.cs-recovery small, .cs-recovery details { grid-column: 1 / -1; }
+.cs-recovery summary { color: var(--cs-action); cursor:pointer; font-size:.9rem; font-weight:600; }
+.cs-recovery ol { margin: .45rem 0 0; max-height: 13rem; overflow:auto; }
+.cs-recovery li { font-size:.9rem; }
+.cs-recovery li p { white-space:pre-wrap; margin: .1rem 0 .65rem; }
+@media(max-width:520px) {
+  .cs-review .cs-recovery { grid-template-columns: minmax(0,1fr); }
+  .cs-recovery button { justify-self:start; }
+}

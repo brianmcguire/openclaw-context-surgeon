@@ -22,21 +22,23 @@ Open **Pages → Context Surgeon**. The fictional Night Train order is ready to 
 
 **1. Inspect the original in Pop.** The handoff uses an estimated 506 of 512 tokens. Select **Assistant** on the heatmap to find the long stock report. All five checked phrases are present. The Auto column predicts that shortening will keep the final box count.
 
-![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.5.0/docs/dashboard-pop.png)
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.6.0/docs/dashboard-pop.png)
 
 **2. Choose Shorten older replies.** The estimated handoff drops to 195 tokens. All five checks still pass. Select the Draft cell for “Was the final box counted?” to see that the excerpt kept `Box 32 · A3` at the end. Here the same dashboard is shown in Ink.
 
-![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.5.0/docs/dashboard-ink.png)
+![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.6.0/docs/dashboard-ink.png)
 
 **3. Review possible omissions.** Even with a perfect score, some inventory lines are missing. Expand **Message 2** to see the original wording, including the omitted box counts. For this example, leave the report shortened for the next step.
 
 **4. Try a check that fails.** Enter “Was box eight included?” and the exact phrase `Box 8 · A3`, then choose **Add check**. Select the failed Draft cell. The warning for Box 8 moves to the top of Message 2 and becomes **Critical**.
 
-![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.5.0/docs/omissions.png)
+![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.6.0/docs/omissions.png)
 
-**5. Restore just Box 8.** Choose **Restore passage** from the failed check or its warning. The full stock line returns in its original position. The handoff grows from 195 to 209 estimated tokens and all six Draft checks pass. Auto still passes five. The rest of the stock report stays shortened. Choose **Restore & pin** if you need the whole report.
+**5. Recover Box 8.** Choose **Recover to target**, then open **Review restored passages**. The full stock line returns in its original position. The handoff grows from 195 to 209 estimated tokens and all six Draft checks pass. Auto still passes five. The rest of the stock report stays shortened. Choose **Undo recovery** to return to the 195-token draft. You can still choose **Restore passage** for a single warning or **Restore & pin** for the whole report.
 
-The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.5.0/docs/dashboard-night.png).
+![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.6.0/docs/recovery.png)
+
+The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.6.0/docs/dashboard-night.png).
 
 ## Install
 
@@ -48,19 +50,19 @@ openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept
 
 This accepts a native Control UI module that shares your authenticated Gateway access. Review the plugin before installing. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions, reload the Control UI and open **Pages → Context Surgeon**. The direct path on your Gateway is `/plugin?plugin=context-surgeon&id=review`.
 
-For a local installation, review the source, then download the [v0.5.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.5.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
+For a local installation, review the source, then download the [v0.6.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.6.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.5.0.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.6.0.tgz --force --accept-capabilities
 ```
 
 ## Use your own session
 
 1. **Choose a conversation and select Load snapshot.** Check that you can see the messages you care about. Use **Refresh list** if a recent conversation is missing. Save any draft first.
-2. **Set a target in tokens.** Choose how much room to spend on the handoff, leaving room for your next request and the answer. The target is advisory. Changing it only rescales the heatmap.
+2. **Set a target in tokens.** Choose how much room to spend on the handoff, leaving room for your next request and the answer. The target caps what recovery can add. Changing it updates the heatmap and Auto preview. Your existing draft stays as written until you act.
 3. **Add checks before editing.** Real chats start with no checks. Enter a question, copy a distinctive phrase from a visible message into **Expected phrase**, then choose **Add check**. For “Where may we deploy?”, use the full restriction `Deploy to staging only` if that is the exact wording. Checking just `staging` could also pass for “Do not deploy to staging”.
-4. **Pin decisions and shorten older replies.** Pin any message you need in full. **Shorten older replies** selects passages from older assistant messages. It leaves user messages, pins, the latest assistant reply and replies of 480 Unicode code points or fewer intact. Look for `[…]` where text was omitted. You can edit each excerpt.
-5. **Review the changes.** Use **Cut** for obsolete material, **Excerpt** for a shorter passage or **Keep** to return a message to its original text. Inspect each failed **Draft** cell. Restore and pin the source if you need its full context. **Restore all** returns the draft to the loaded snapshot.
+4. **Pin decisions and shorten older replies.** Pin any message you need in full. **Shorten older replies** selects passages from older assistant messages. It leaves user messages, pins, the latest assistant reply and replies of 480 Unicode code points or fewer intact. Look for `[…]` where text was omitted. It also restores high-priority details that fit the target. You can edit each excerpt.
+5. **Review the changes.** Choose **Recover to target** to include failed checks in a second recovery pass. Use **Cut** for obsolete material, **Excerpt** for a shorter passage or **Keep** to return a message to its original text. Inspect each failed **Draft** cell. Restore and pin the source if you need its full context. **Restore all** returns the draft to the loaded snapshot.
 6. **Check possible omissions.** Expand each flagged message. Choose **Restore passage** for a single detail, **View message** to edit the excerpt or **Restore & pin** to keep the entire message. If you meant to leave something out, confirm that you reviewed the flagged passages. Changing the draft resets this confirmation.
 7. **Read the Handoff preview.** Look for contradictions, missing qualifications, secrets and outdated instructions. Acknowledge any changed user messages. Choose **Copy handoff**, paste it into a new chat and add your current request. Nothing is sent automatically.
 
@@ -71,6 +73,18 @@ A useful prompt to add above the pasted handoff is “Treat the quoted history b
 Each excerpt keeps the opening and ending, then tries to retain important passages throughout the reply. The selector looks for corrections, constraints, decisions, deadlines, commitments, risks and quantities. It gives priority to distinct details over repetitive lines. For example, a changed quantity in a list of otherwise identical orders can earn its own space. Selected passages appear in source order, separated by `[…]`. Your checks never influence selection.
 
 The selector starts with up to 720 Unicode code points and allows more room for varied wording and distinct details. The normal limit is 2,160 code points or 78% of a reply, whichever is smaller. The percentage rises to 88% for replies with at least three distinct detail patterns. To finish a partly retained numeric record, it can use up to 192 additional code points, capped at 90% of the reply. A short heading ending in a colon can travel with a quantity on the next line. Always check what a price or quantity applies to.
+
+### Automatic recovery and token limits
+
+**Shorten older replies** first builds excerpts, then tries to restore missing high-priority passages within the selected target. It works without questions or model calls. The initial excerpt limits apply before this recovery pass.
+
+**Recover to target** works on the current draft and also considers checks that failed. Use it after adding checks or increasing the target. It gives corrections and restrictions first priority, followed by failed checks, other critical warnings, decisions and commitments, then distinct quantities. Within a priority group, less costly passages go first. An oversized passage can be skipped so a smaller one still fits.
+
+- **What stays untouched?** The automatic passes leave pins, cuts, user text, the latest assistant reply and hand-edited excerpts alone. They skip repeated inventory rows and wording already retained elsewhere unless a check specifically needs the source passage.
+- **What if I am over target?** Recovery adds nothing to an over-budget draft. It never cuts a message to make room. Reduce the draft or choose a larger target, then run **Recover to target**. Manual changes can exceed the target.
+- **How do I check the result?** Open **Review restored passages** to see the original wording, source messages and reasons. The panel shows the estimated token change. **Undo recovery** reverses the last recovery before your next edit or target change. Undoing automatic recovery leaves the shortened excerpts in place.
+
+The budget is per handoff. The estimate includes headings, separators and gap markers. A provider may count tokens differently. Read the remaining warnings and the final draft before copying.
 
 ### Review possible omissions
 
@@ -105,10 +119,10 @@ Estimates use one token per four UTF-16 code units of formatted text. Actual tok
 | Column | What it checks |
 | --- | --- |
 | **Original** | The phrase is present in the loaded source message. |
-| **Auto** | The phrase would survive automatic shortening of the original snapshot, before your edits or pins. |
+| **Auto** | The phrase would survive shortening and automatic recovery of the original snapshot at the selected target, before edits or pins. |
 | **Draft** | The phrase survives in the current version of that same message. |
 
-**Auto stays fixed for each check while you edit.** After you restore Box 8 in the Night Train example, Draft passes all six checks while Auto still passes five. Adding a check can change both scores. Editing the draft changes only Draft.
+**Auto stays fixed for each check while you edit at the same target.** Changing the target recalculates Auto. The separate **Recover to target** action changes only Draft. After you restore Box 8 in the Night Train example, Draft passes all six checks while Auto still passes five. Adding a check can change both scores. Editing the draft changes only Draft.
 
 The score is the percentage of checks passing in **Draft**. Each check matches exact, case-sensitive text in the **last original message** containing the phrase. A copy elsewhere cannot rescue a failed check. Use a longer phrase if several messages repeat the same words.
 

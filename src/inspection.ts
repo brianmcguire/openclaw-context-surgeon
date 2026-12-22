@@ -1,8 +1,8 @@
+import { automaticWithRecovery } from "./recovery.js";
 import {
   groups,
   group,
   tokenMap,
-  automaticBaseline,
   content,
   estimate,
   handoff,
@@ -88,6 +88,8 @@ export function inspection(
   let checks: Check[] = [];
   let parts: Part[] = [];
   let autoParts: Part[] = [];
+  let source: Part[] = [];
+  let autoTarget = -1;
 
   let selected = 0,
     column = 2,
@@ -213,7 +215,7 @@ export function inspection(
       table,
       create(
         "small",
-        "Auto previews shortening before your edits. Checks never influence what Auto keeps.",
+        "Auto includes automatic recovery at the selected target. Your checks and edits affect only Draft.",
       ),
     );
     choose(Math.min(selected, rows.length - 1), column);
@@ -360,7 +362,9 @@ export function inspection(
     ) {
       checks = example ? exampleChecks.map((c) => ({ ...c })) : [];
       parts = input;
-      autoParts = automaticBaseline(input);
+      source = input.map((p) => ({ ...p }));
+      autoParts = [];
+      autoTarget = -1;
       question.value = phrase.value = feedback.textContent = "";
       segment = selected = 0;
       column = 2;
@@ -381,6 +385,10 @@ export function inspection(
         detail.replaceChildren();
         largest.replaceChildren();
         return;
+      }
+      if (target !== autoTarget) {
+        autoParts = automaticWithRecovery(source, target);
+        autoTarget = target;
       }
       const original = parts.map((p): Part => ({ ...p, mode: "keep" }));
       const before = handoff(original);
