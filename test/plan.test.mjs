@@ -135,7 +135,7 @@ import { automaticBaseline } from "../dist/plan.js";
 
 test("Auto keeps the original excerpts when a draft is edited or pinned", () => {
   const snapshot = readParts([
-    { role: "assistant", content: "Stock. ".repeat(60) + "Box 32" },
+    { role: "assistant", content: "Stock. ".repeat(50) + "Box 32. " + "Stock. ".repeat(150) },
     correction,
     reply,
   ]);

@@ -1,3 +1,5 @@
+import { smartExcerpt } from "./excerpt.js";
+
 export type Mode = "keep" | "pin" | "shorten" | "cut";
 export type Part = {
   role: "user" | "assistant";
@@ -34,12 +36,14 @@ export function readParts(messages: unknown[]): Part[] {
           : ""
     ).trim();
     if (!text) continue;
-    const excerpt = Array.from(text).slice(0, 200).join("");
+    const excerpt = role === "assistant"
+      ? smartExcerpt(text)
+      : Array.from(text).slice(0, 200).join("");
     parts.push({
       role,
       text,
       mode: "keep",
-      brief: excerpt + (excerpt.length < text.length ? "…" : ""),
+      brief: role === "user" && excerpt.length < text.length ? excerpt + "…" : excerpt,
     });
   }
   return parts;
@@ -92,7 +96,9 @@ export function trim(parts: Part[]) {
     part.mode === "keep" &&
     part.role === "assistant" &&
     i !== latest &&
-    part.text.length > 320
+    part.text.length > 480 &&
+    part.brief.trim().length > 0 &&
+    part.brief.length + 12 < part.text.length
       ? { ...part, mode: "shorten" }
       : part,
   );

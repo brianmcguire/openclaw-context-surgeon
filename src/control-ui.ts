@@ -328,7 +328,7 @@ export default defineControlUiPlugin({
           reset,
           el(
             "small",
-            " Pin locks a message. Choose Keep to unlock. Excerpts start with the first 200 characters and can be edited.",
+            " Shortening keeps openings and endings and looks for key details in between. […] marks gaps. Pin a message to keep it in full.",
           ),
         );
         aside.append(

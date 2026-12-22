@@ -202,7 +202,7 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
       table,
       create(
         "small",
-        "Auto previews Shorten older replies on the original messages.",
+        "Auto previews shortening before your edits. Checks never influence what Auto keeps.",
       ),
     );
     choose(Math.min(selected, rows.length - 1), column);
