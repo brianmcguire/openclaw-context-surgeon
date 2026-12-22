@@ -2,9 +2,21 @@
 
 Take a long chat into a fresh session without losing the correction buried halfway through it. Select a conversation, shorten older replies, pin the instructions that matter and copy the reviewed handoff.
 
-![The Night Train example in Night mode, showing the token heatmap and five retained phrases](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.1/docs/dashboard-night.png)
+## Screenshots
 
-[See the shortened draft and its missing phrase in Ink mode](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.2.1/docs/dashboard-ink.png)
+**Before shortening · Pop**
+
+The Night Train handoff uses an estimated 506 of 512 tokens. All five phrases are present.
+
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.2/docs/dashboard-pop.png)
+
+**After shortening · Ink**
+
+The draft uses an estimated 123 tokens. The stock report lost its final box count. Select the failed Draft result and choose **Restore & pin** to bring back the source message.
+
+![Dark dashboard with 123 tokens and the missing stock record selected in the results table](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.2.2/docs/dashboard-ink.png)
+
+[View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.2.2/docs/dashboard-night.png)
 
 ## Install
 
@@ -18,10 +30,10 @@ openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept
 
 This accepts the native Control UI module, which shares your authenticated Gateway access. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions and reload the Control UI. Open **Pages → Context Surgeon** or visit `/plugin?plugin=context-surgeon&id=review` on that Gateway. If the page is missing, check that the plugin is enabled and the Gateway permits third-party Control UI modules.
 
-For a local installation, download the [v0.2.1 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.2.1) and review the source first. The local archive confirmation flag can replace an existing installation.
+For a local installation, download the [v0.2.2 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.2.2) and review the source first. The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.1.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.2.2.tgz --force --accept-capabilities
 ```
 
 ## Dashboard
