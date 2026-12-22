@@ -1,3 +1,4 @@
+import { findDetails, type Detail } from "./details.js";
 import { smartExcerpt } from "./excerpt.js";
 
 export type Mode = "keep" | "pin" | "shorten" | "cut";
@@ -6,6 +7,7 @@ export type Part = {
   text: string;
   mode: Mode;
   brief: string;
+  details: Detail[];
 };
 
 export function estimate(text: string) {
@@ -36,14 +38,20 @@ export function readParts(messages: unknown[]): Part[] {
           : ""
     ).trim();
     if (!text) continue;
-    const excerpt = role === "assistant"
-      ? smartExcerpt(text)
-      : Array.from(text).slice(0, 200).join("");
+    const details = findDetails(text);
+    const excerpt =
+      role === "assistant"
+        ? smartExcerpt(text, details)
+        : Array.from(text).slice(0, 200).join("");
     parts.push({
       role,
       text,
       mode: "keep",
-      brief: role === "user" && excerpt.length < text.length ? excerpt + "…" : excerpt,
+      details,
+      brief:
+        role === "user" && excerpt.length < text.length
+          ? excerpt + "…"
+          : excerpt,
     });
   }
   return parts;
@@ -71,6 +79,19 @@ export function handoff(parts: Part[]) {
     : "";
 }
 
+export function omissions(parts: Part[]) {
+  return parts.flatMap((p, index) => {
+    if (p.mode === "keep" || p.mode === "pin") return [];
+    const kept = content(p);
+    const seen = new Set<string>();
+    return p.details.flatMap((detail) => {
+      if (seen.has(detail.quote) || kept.includes(detail.quote)) return [];
+      seen.add(detail.quote);
+      return [{ index, ...detail }];
+    });
+  });
+}
+
 export function review(parts: Part[]) {
   const draft = handoff(parts);
   const original = handoff(parts.map((p) => ({ ...p, mode: "keep" })));
@@ -83,6 +104,7 @@ export function review(parts: Part[]) {
   return {
     draft,
     affected,
+    omissions: omissions(parts),
     blank,
     before: estimate(original),
     after: estimate(draft),

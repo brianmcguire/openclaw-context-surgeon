@@ -39,7 +39,11 @@ function action(name: string, run: () => void) {
   return button;
 }
 const fmt = (n: number) => n.toLocaleString("en-US");
-export function inspection(pin: (i: number) => void, go: (i: number) => void) {
+export function inspection(
+  pin: (i: number) => void,
+  go: (i: number) => void,
+  checksChanged: () => void,
+) {
   const panel = create("section");
   panel.className = "cs-inspect";
   const chart = create("section");
@@ -145,6 +149,7 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
         column = 2;
         feedback.textContent = "";
         test();
+        checksChanged();
         question.focus();
       });
       remove.setAttribute("aria-label", "Remove check · " + row.question);
@@ -232,6 +237,7 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
     feedback.textContent =
       "Checking the last matching message, № " + (index + 1) + ".";
     test();
+    checksChanged();
     question.focus();
   };
   function draw(target: number) {
@@ -338,6 +344,9 @@ export function inspection(pin: (i: number) => void, go: (i: number) => void) {
   }
   return {
     panel,
+    missingChecks() {
+      return retention(parts, checks).filter((r) => !r.retained);
+    },
     load(
       input: Part[],
       example: boolean,

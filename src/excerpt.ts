@@ -1,3 +1,10 @@
+import {
+  detailShape,
+  findDetails,
+  detailBudget,
+  priority,
+  type Detail,
+} from "./details.js";
 // Only use the source text. The checks evaluating this excerpt are independent.
 const gap = "\n[…]\n";
 const cues = [
@@ -19,12 +26,15 @@ function merge(spans: Span[]) {
   return joined;
 }
 
-export function smartExcerpt(text: string): string {
+export function smartExcerpt(
+  text: string,
+  details: Detail[] = findDetails(text),
+): string {
   if (text.length <= 480) return text;
   const chars = Array.from(text);
   const n = chars.length;
   if (n <= 480) return text;
-  const budget = Math.min(720, Math.floor(n * 0.78));
+  let budget = Math.min(720, Math.floor(n * 0.78));
   // Snap outwards to nearby sentence or line boundaries, then word breaks.
   function boundary(at: number, direction: -1 | 1) {
     let word: number | undefined;
@@ -101,6 +111,48 @@ export function smartExcerpt(text: string): string {
     });
   }
   for (const span of buckets[2].reverse()) add(span);
+  // Preserve v0.3's starting coverage, then use the additional allowance for
+  // complete, high-priority facts anywhere in the source. Check phrases are
+  // intentionally unavailable here.
+  const allowance = detailBudget(text, details, n);
+  budget = allowance.limit;
+  const ranked = [...details].sort(
+    (a, b) =>
+      priority(a) - priority(b) ||
+      b.kinds.length - a.kinds.length ||
+      b.start - a.start,
+  );
+  const shapes = new Set<string>();
+  const repeats: Span[] = [];
+  for (const d of ranked) {
+    const shape = detailShape(d);
+    if (shapes.has(shape)) repeats.push(d);
+    else {
+      shapes.add(shape);
+      add(d);
+    }
+  }
+
+  // Give the largest unrepresented sections a chance before keeping more
+  // of a repetitive list. Do not split short records if a boundary is nearby.
+  const seen = new Set<string>();
+  for (let pass = 0; allowance.varied && pass < 8; pass++) {
+    const holes = selected
+      .slice(1)
+      .map((next, i) => ({ start: selected[i].end, end: next.start }))
+      .filter((s) => s.end - s.start > 180 && !seen.has(s.start + "-" + s.end))
+      .sort((a, b) => b.end - b.start - (a.end - a.start));
+    if (!holes.length) break;
+    const hole = holes[0];
+    seen.add(hole.start + "-" + hole.end);
+    const at = Math.floor((hole.start + hole.end) / 2);
+    for (const radius of [95, 68, 44]) {
+      const before = selected;
+      add({ start: boundary(at - radius, -1), end: boundary(at + radius, 1) });
+      if (before !== selected) break;
+    }
+  }
+  if (allowance.varied) for (const span of repeats) add(span);
   return selected
     .map((s) => chars.slice(s.start, s.end).join("").trim())
     .join(gap);

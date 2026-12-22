@@ -113,11 +113,15 @@ export default defineControlUiPlugin({
           const row = list.children.item(i) as HTMLElement | null;
           row?.focus();
         }
-        const lab = inspection((i) => {
-          parts[i].mode = "pin";
-          render();
-          go(i);
-        }, go);
+        const lab = inspection(
+          (i) => {
+            parts[i].mode = "pin";
+            render();
+            go(i);
+          },
+          go,
+          refreshReview,
+        );
         const total = el("strong");
         const meter = el("meter");
         meter.setAttribute("aria-label", "Estimated tokens against target");
@@ -134,6 +138,98 @@ export default defineControlUiPlugin({
         preview.setAttribute("aria-label", "Handoff preview");
         const feedback = el("p");
         feedback.setAttribute("role", "status");
+        const warnings = el("section");
+        warnings.className = "cs-omissions";
+        warnings.setAttribute("aria-label", "Review possible omissions");
+        const notice = el("strong");
+        notice.setAttribute("role", "status");
+        const details = el("div");
+        const acknowledge = el("input");
+        acknowledge.type = "checkbox";
+        const consent = el("label", " I reviewed the flagged passages.");
+        consent.prepend(acknowledge);
+        const flag = button("", () => {
+          warnings.scrollIntoView({ block: "center" });
+          warnings.focus();
+        });
+        flag.className = "cs-jump";
+        warnings.tabIndex = -1;
+        warnings.append(
+          notice,
+          el(
+            "small",
+            "These source passages changed or disappeared. Restore the whole message or review the excerpt before copying.",
+          ),
+          details,
+        );
+        type Warning = { index: number; quote: string; kinds: string[] };
+        function showOmissions(items: Warning[]) {
+          warnings.hidden = flag.hidden = consent.hidden = !items.length;
+          acknowledge.checked = false;
+          details.replaceChildren();
+          if (!items.length) {
+            notice.textContent = "";
+            return;
+          }
+          const grouped = new Map<number, typeof items>();
+          for (const item of items) {
+            if (!grouped.has(item.index)) grouped.set(item.index, []);
+            grouped.get(item.index)!.push(item);
+          }
+          const count =
+            items.length === 1
+              ? "1 possible omission"
+              : number(items.length) + " possible omissions";
+          notice.textContent =
+            count +
+            " in " +
+            grouped.size +
+            (grouped.size === 1 ? " message" : " messages");
+          flag.textContent = "Review " + count;
+          for (const [index, group] of grouped) {
+            const fold = el("details");
+            const categories = [
+              ...new Set(group.flatMap((item) => item.kinds)),
+            ];
+            const summary = el(
+              "summary",
+              "Message " +
+                (index + 1) +
+                " · " +
+                categories.join(", ") +
+                " (" +
+                group.length +
+                ")",
+            );
+            const actions = el("div");
+            const restore = button(
+              "Restore & pin message " + (index + 1),
+              () => {
+                parts[index].mode = "pin";
+                render();
+                if (warnings.hidden) go(index);
+                else warnings.focus();
+              },
+            );
+            actions.append(
+              button("View message " + (index + 1), () => go(index)),
+              restore,
+            );
+            fold.append(summary, actions);
+            const excerpts = el("ol");
+            fold.append(excerpts);
+            // Populate only expanded groups on large conversations.
+            fold.ontoggle = () => {
+              if (!fold.open || excerpts.childElementCount) return;
+              for (const item of group) {
+                const li = el("li");
+                li.append(el("b", item.kinds.join(" · ")), el("p", item.quote));
+                excerpts.append(li);
+              }
+            };
+            details.append(fold);
+          }
+        }
         const copy = button("Copy handoff", async () => {
           const value = preview.value;
           const snapshot = generation;
@@ -179,16 +275,45 @@ export default defineControlUiPlugin({
             (r.blank ? "Fill empty excerpts or cut those messages." : "");
           check.hidden = !r.affected.length;
           confirm.checked = false;
+
           preview.value = r.draft;
           lab.update(parts, r.draft, limit);
           feedback.textContent = "";
-          copy.disabled = !r.draft || r.blank || !!r.affected.length;
-          confirm.onchange = () => {
-            copy.disabled = !r.draft || r.blank || !confirm.checked;
-          };
+          refreshReview(r);
           batch.disabled = !trim(parts).some(
             (p, i) => p.mode !== parts[i].mode,
           );
+        }
+        function refreshReview(r = review(parts)) {
+          const warnings: Warning[] = r.omissions.map((item) => ({
+            ...item,
+            kinds: [...item.kinds],
+          }));
+          for (const missing of lab.missingChecks()) {
+            const matching = warnings.find(
+              (w) =>
+                w.index === missing.index && w.quote.includes(missing.phrase),
+            );
+            if (matching) {
+              if (!matching.kinds.includes("Failed check"))
+                matching.kinds.unshift("Failed check");
+            } else
+              warnings.push({
+                index: missing.index,
+                kinds: ["Failed check"],
+                quote: missing.phrase,
+              });
+          }
+          showOmissions(warnings);
+          function syncCopy() {
+            copy.disabled =
+              !r.draft ||
+              r.blank ||
+              (!!r.affected.length && !confirm.checked) ||
+              (!!warnings.length && !acknowledge.checked);
+          }
+          confirm.onchange = acknowledge.onchange = syncCopy;
+          syncCopy();
         }
         budget.onchange = update;
         function render() {
@@ -328,7 +453,7 @@ export default defineControlUiPlugin({
           reset,
           el(
             "small",
-            " Shortening keeps openings and endings and looks for key details in between. […] marks gaps. Pin a message to keep it in full.",
+            " Shortening gives more space to decisions, constraints, dates and quantities. […] marks gaps. Pin essential messages.",
           ),
         );
         aside.append(
@@ -342,6 +467,8 @@ export default defineControlUiPlugin({
             "small",
             "Review sensitive text before copying. Estimates use four characters per token, including handoff labels.",
           ),
+          flag,
+          consent,
           check,
           copy,
           feedback,
@@ -358,6 +485,7 @@ export default defineControlUiPlugin({
           status,
           tools,
           lab.panel,
+          warnings,
           workspace,
         );
         container.append(root);

@@ -513,3 +513,56 @@
     width: 36%;
   }
 }
+
+.cs-review .cs-omissions {
+  margin-block: 1rem;
+  border-block: 2px solid var(--cs-ink);
+  padding: 1rem 0;
+}
+.cs-omissions > strong {
+  display: block;
+  font-size: 1.2rem;
+  letter-spacing: -.03em;
+  color: var(--cs-danger);
+}
+.cs-review .cs-omissions > div {
+  margin-top: .7rem;
+  max-height: 23rem;
+  overflow: auto;
+}
+.cs-omissions details {
+  border-top: 1px solid var(--cs-rule);
+}
+.cs-omissions details[open] {
+  background: var(--cs-panel);
+}
+.cs-omissions summary {
+  padding: .65rem .35rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.cs-omissions details div {
+  display: flex;
+  gap: .4rem;
+  flex-wrap: wrap;
+  margin: 0 .5rem;
+}
+.cs-omissions li {
+  margin: .8rem 1rem .8rem 0;
+}
+.cs-omissions li b {
+  font-size: .85rem;
+}
+.cs-omissions li p {
+  margin: .25rem 0;
+  white-space: pre-wrap;
+}
+.cs-review .cs-jump {
+  border-color: var(--cs-danger);
+  color: var(--cs-danger);
+  font-weight: 600;
+}
+.cs-review .cs-omissions:focus-visible, .cs-omissions summary:focus-visible {
+  outline: 2px solid var(--cs-action);
+  outline-offset: -2px;
+}
