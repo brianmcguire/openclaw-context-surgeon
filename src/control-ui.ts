@@ -1,0 +1,336 @@
+import { defineControlUiPlugin } from "openclaw/plugin-sdk/control-ui";
+import {
+  estimate,
+  readParts,
+  review,
+  trim,
+  type Mode,
+  type Part,
+} from "./plan.js";
+import "./control-ui.css";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function button(text: string, click: () => void) {
+  const node = el("button", text);
+  node.type = "button";
+  node.onclick = click;
+  return node;
+}
+const number = (n: number) => n.toLocaleString("en-US");
+const sample = [
+  {
+    role: "user",
+    content: "Prepare a print order for 500 copies of Night Train.",
+  },
+  {
+    role: "assistant",
+    content:
+      "The paper supplier returned the following stock records.\n" +
+      Array.from(
+        { length: 32 },
+        (_, i) =>
+          "Box " + (i + 1) + " · A3 uncoated, 120 gsm · 250 sheets in stock.",
+      ).join("\n"),
+  },
+  {
+    role: "user",
+    content:
+      "Correction: 50 copies only. Do not print until I approve the proof.",
+  },
+  {
+    role: "assistant",
+    content: "I’ll prepare the revised proof and wait for approval.",
+  },
+];
+
+export default defineControlUiPlugin({
+  id: "context-surgeon",
+  activate(host) {
+    const page = host.ui.registerPage({
+      id: "review",
+      label: "Context Surgeon",
+      mount(container, ctx) {
+        let generation = 0;
+        let parts: Part[] = [];
+        let saved: Part[] = [];
+        let connected = ctx.host.connection.connected;
+        const root = el("section");
+        root.className = "cs-review";
+        const source = el("select");
+        source.setAttribute("aria-label", "Source session");
+        const status = el("p");
+        status.setAttribute("role", "status");
+        const header = el("header");
+        const tools = el("div");
+        const workspace = el("div");
+        workspace.className = "cs-work";
+        const list = el("div");
+        const aside = el("aside");
+        const total = el("strong");
+        const meter = el("meter");
+        meter.setAttribute("aria-label", "Estimated tokens against target");
+        const budget = el("select");
+        for (const n of [256, 512, 1024, 2048, 4096, 8192, 16384, 32768])
+          budget.add(new Option(number(n), String(n)));
+        budget.value = "2048";
+        const target = el("label", "Target in tokens ");
+        target.append(budget);
+        const risk = el("p");
+        risk.setAttribute("role", "status");
+        const preview = el("textarea");
+        preview.readOnly = true;
+        preview.setAttribute("aria-label", "Handoff preview");
+        const feedback = el("p");
+        feedback.setAttribute("role", "status");
+        const copy = button("Copy handoff", async () => {
+          const value = preview.value;
+          const snapshot = generation;
+          try {
+            await navigator.clipboard.writeText(value);
+            if (snapshot === generation && preview.value === value)
+              feedback.textContent =
+                "Copied. Review again before pasting into a new chat.";
+          } catch {
+            if (snapshot !== generation || preview.value !== value) return;
+            preview.select();
+            feedback.textContent =
+              "Copy the selected handoff with Cmd+C or Ctrl+C.";
+          }
+        });
+        const confirm = el("input");
+        confirm.type = "checkbox";
+        const check = el("label", " I reviewed the changed user messages.");
+        check.prepend(confirm);
+        const batch = button("Shorten older replies", () => {
+          parts = trim(parts);
+          render();
+        });
+        const reset = button("Restore all", () => {
+          parts = saved.map((p) => ({ ...p }));
+          render();
+        });
+        function update() {
+          const r = review(parts);
+          const limit = Number(budget.value);
+          total.textContent =
+            number(r.before) + " → " + number(r.after) + " est. tokens";
+          meter.max = Math.max(limit, r.after);
+          meter.value = r.after;
+          meter.high = limit;
+          risk.textContent =
+            (r.after > limit
+              ? number(r.after - limit) + " over target. "
+              : number(limit - r.after) + " left. ") +
+            (r.affected.length
+              ? "Check user messages " + r.affected.join(", ") + ". "
+              : "All user text retained. ") +
+            (r.blank ? "Fill empty excerpts or cut those messages." : "");
+          check.hidden = !r.affected.length;
+          confirm.checked = false;
+          preview.value = r.draft;
+          feedback.textContent = "";
+          copy.disabled = !r.draft || r.blank || !!r.affected.length;
+          confirm.onchange = () => {
+            copy.disabled = !r.draft || r.blank || !confirm.checked;
+          };
+          batch.disabled = !trim(parts).some(
+            (p, i) => p.mode !== parts[i].mode,
+          );
+        }
+        budget.onchange = update;
+        function render() {
+          list.replaceChildren();
+          parts.forEach((part, i) => {
+            const row = el("article");
+            const name =
+              i + 1 + " · " + (part.role === "user" ? "User" : "Assistant");
+            const title = el("strong", name);
+            const size = el(
+              "small",
+              " ≈ " + number(estimate(part.text)) + " tokens",
+            );
+            const actions = el("div");
+            const original = el("p", part.text);
+            const edit = el("textarea");
+            edit.value = part.brief;
+            edit.setAttribute("aria-label", "Excerpt for " + name);
+            edit.oninput = () => {
+              part.brief = edit.value;
+              update();
+            };
+            function choose(mode: Mode) {
+              part.mode = mode;
+              row.dataset.mode = mode;
+              edit.hidden = mode !== "shorten";
+              for (const b of Array.from(actions.children)) {
+                b.setAttribute(
+                  "aria-pressed",
+                  String(b.getAttribute("data-mode") === mode),
+                );
+                (b as HTMLButtonElement).disabled =
+                  mode === "pin" &&
+                  b.getAttribute("data-mode") !== "keep" &&
+                  b.getAttribute("data-mode") !== "pin";
+              }
+            }
+            for (const mode of ["keep", "pin", "shorten", "cut"] as const) {
+              const label = {
+                keep: "Keep",
+                pin: "Pin",
+                shorten: "Excerpt",
+                cut: "Cut",
+              }[mode];
+              const b = button(label, () => {
+                choose(mode);
+                update();
+                if (mode === "shorten") edit.focus();
+              });
+              b.dataset.mode = mode;
+              b.setAttribute("aria-label", label + " " + name);
+              actions.append(b);
+            }
+            choose(part.mode);
+            row.append(title, size, original, actions, edit);
+            list.append(row);
+          });
+          workspace.hidden = tools.hidden = !parts.length;
+          update();
+        }
+        function clear() {
+          generation++;
+          parts = [];
+          saved = [];
+          render();
+        }
+        async function load() {
+          clear();
+          const request = generation;
+          const key = source.value;
+          status.textContent = "Reading visible messages…";
+          try {
+            const result = key
+              ? await ctx.host.request<{ messages: unknown[] }>(
+                  "chat.history",
+                  { sessionKey: key, limit: 80 },
+                )
+              : { messages: sample };
+            if (request !== generation || ctx.signal.aborted) return;
+            if (!Array.isArray(result.messages)) throw new Error();
+            saved = readParts(result.messages);
+            parts = saved.map((p) => ({ ...p }));
+            status.textContent = parts.length
+              ? (key ? "Visible snapshot · " : "Fictional example · ") +
+                parts.length +
+                " messages. History may be shortened or incomplete."
+              : "No visible user or assistant text in this snapshot.";
+            render();
+          } catch {
+            if (request === generation && !ctx.signal.aborted)
+              status.textContent =
+                "Could not read this chat. Check your Gateway connection and read access, then retry.";
+          }
+        }
+        const open = button("Load snapshot", () => void load());
+        function roster() {
+          source.replaceChildren(new Option("Example · Night Train", ""));
+          if (connected)
+            for (const row of ctx.host.sessions.rows)
+              source.add(
+                new Option(
+                  row.label ? row.label + " · " + row.key : row.key,
+                  row.key,
+                ),
+              );
+        }
+        const refresh = button("Refresh list", async () => {
+          clear();
+          const request = generation;
+          status.textContent = "Refreshing sessions…";
+          try {
+            await ctx.host.sessions.refresh();
+            if (request !== generation || ctx.signal.aborted) return;
+            roster();
+            status.textContent = "Choose a session, then load its snapshot.";
+          } catch {
+            if (request === generation)
+              status.textContent =
+                "Could not refresh sessions. Check Gateway access.";
+          }
+        });
+        source.onchange = () => {
+          clear();
+          status.textContent = "Load a snapshot to begin.";
+        };
+        header.append(source, open, refresh);
+        tools.append(
+          batch,
+          reset,
+          el(
+            "small",
+            " Pin locks a message. Choose Keep to unlock. Excerpts start with the first 200 characters and can be edited.",
+          ),
+        );
+        aside.append(
+          el("h2", "Handoff"),
+          target,
+          total,
+          meter,
+          risk,
+          preview,
+          el(
+            "small",
+            "Review sensitive text before copying. Estimates use four characters per token, including handoff labels.",
+          ),
+          check,
+          copy,
+          feedback,
+        );
+        workspace.append(list, aside);
+        root.append(
+          el("h1", "Context Surgeon"),
+          el(
+            "p",
+            "Prepare a shorter handoff for a fresh chat. This snapshot covers visible conversation text only. Nothing changes in the original session.",
+          ),
+          header,
+          status,
+          tools,
+          workspace,
+        );
+        container.append(root);
+        roster();
+        void load();
+        const stop = ctx.host.subscribe(() => {
+          if (connected === ctx.host.connection.connected) return;
+          connected = ctx.host.connection.connected;
+          clear();
+          roster();
+          status.textContent = connected
+            ? "Choose a session or refresh the list."
+            : "Disconnected. Snapshot cleared.";
+        });
+        return {
+          dispose() {
+            stop();
+            clear();
+            root.remove();
+          },
+        };
+      },
+    });
+    const nav = host.ui.registerNavigation({
+      id: "review",
+      label: "Context Surgeon",
+      page: { id: "review" },
+      icon: "activity",
+    });
+    return () => {
+      nav();
+      page();
+    };
+  },
+});

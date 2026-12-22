@@ -1,0 +1,17 @@
+{
+  "id": "context-surgeon",
+  "name": "Context Surgeon",
+  "description": "Prepare a smaller, reviewed handoff from visible chat history.",
+  "version": "0.1.0",
+  "categories": ["context"],
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "controlUi": {
+    "entry": "dist/ui/control-ui.js",
+    "styles": ["dist/ui/control-ui.css"]
+  }
+}

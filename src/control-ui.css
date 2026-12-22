@@ -1,0 +1,101 @@
+.cs-review {
+  max-width: 74rem;
+  margin: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+  --cs-accent: var(--accent, #b44a33);
+}
+.cs-review [hidden] {
+  display: none !important;
+}
+.cs-review :is(button, select, textarea) {
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.45rem;
+  font: inherit;
+  color: inherit;
+  background: var(--panel, transparent);
+  padding: 0.48rem 0.72rem;
+  max-width: 100%;
+  min-height: 2.6rem;
+  box-sizing: border-box;
+}
+.cs-review button:enabled {
+  cursor: pointer;
+}
+.cs-review button:disabled {
+  opacity: 0.5;
+}
+.cs-review button[aria-pressed="true"] {
+  border-color: currentColor;
+  box-shadow: inset 0 -3px var(--cs-accent);
+  font-weight: 650;
+}
+.cs-review header,
+.cs-review article div,
+.cs-review > div:not(.cs-work) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.cs-review .cs-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 1.4rem;
+  align-items: start;
+  margin-top: 1.4rem;
+}
+.cs-review article {
+  border-top: 1px solid var(--border, currentColor);
+  padding: 1rem 0;
+}
+.cs-review article p {
+  white-space: pre-wrap;
+  max-height: 10rem;
+  overflow: auto;
+}
+.cs-review article[data-mode="cut"] p {
+  text-decoration: line-through;
+}
+.cs-review article[data-mode="pin"] {
+  border-top: 3px solid var(--cs-accent);
+}
+.cs-review aside {
+  display: grid;
+  gap: 0.8rem;
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+.cs-review aside :is(h2, p) {
+  margin: 0;
+}
+.cs-review aside strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.cs-review meter {
+  width: 100%;
+  height: 1rem;
+}
+.cs-review textarea {
+  width: 100%;
+  min-height: 6rem;
+  margin-top: 0.5rem;
+  resize: vertical;
+  font:
+    0.88rem/1.55 ui-monospace,
+    monospace;
+}
+.cs-review aside textarea {
+  min-height: clamp(9rem, 30vh, 24rem);
+  margin: 0;
+}
+@media (max-width: 780px) {
+  .cs-review .cs-work {
+    display: block;
+  }
+  .cs-review aside {
+    position: static;
+  }
+}
