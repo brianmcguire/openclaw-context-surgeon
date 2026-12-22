@@ -22,19 +22,21 @@ Open **Pages → Context Surgeon**. The fictional Night Train order is ready to 
 
 **1. Inspect the original in Pop.** The handoff uses an estimated 506 of 512 tokens. Select **Assistant** on the heatmap to find the long stock report. All five checked phrases are present. The Auto column predicts that shortening will keep the final box count.
 
-![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.4.0/docs/dashboard-pop.png)
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.5.0/docs/dashboard-pop.png)
 
 **2. Choose Shorten older replies.** The estimated handoff drops to 195 tokens. All five checks still pass. Select the Draft cell for “Was the final box counted?” to see that the excerpt kept `Box 32 · A3` at the end. Here the same dashboard is shown in Ink.
 
-![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.4.0/docs/dashboard-ink.png)
+![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.5.0/docs/dashboard-ink.png)
 
 **3. Review possible omissions.** Even with a perfect score, some inventory lines are missing. Expand **Message 2** to see the original wording, including the omitted box counts. For this example, leave the report shortened for the next step.
 
-![Omitted inventory lines in the Ink palette with controls to view or restore the original message](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.4.0/docs/omissions.png)
+**4. Try a check that fails.** Enter “Was box eight included?” and the exact phrase `Box 8 · A3`, then choose **Add check**. Select the failed Draft cell. The warning for Box 8 moves to the top of Message 2 and becomes **Critical**.
 
-**4. Try a check that fails.** Enter “Was box eight included?” and the exact phrase `Box 8 · A3`, then choose **Add check**. That line was omitted. Select its failed Draft cell and choose **Restore & pin** to recover the whole report. For a smaller handoff, unlock the report with **Keep**, choose **Excerpt** and paste the complete line for Box 8 into the matching gap. Review the lines around it before using the draft.
+![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.5.0/docs/omissions.png)
 
-The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.4.0/docs/dashboard-night.png).
+**5. Restore just Box 8.** Choose **Restore passage** from the failed check or its warning. The full stock line returns in its original position. The handoff grows from 195 to 209 estimated tokens and all six Draft checks pass. Auto still passes five. The rest of the stock report stays shortened. Choose **Restore & pin** if you need the whole report.
+
+The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.5.0/docs/dashboard-night.png).
 
 ## Install
 
@@ -46,10 +48,10 @@ openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept
 
 This accepts a native Control UI module that shares your authenticated Gateway access. Review the plugin before installing. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions, reload the Control UI and open **Pages → Context Surgeon**. The direct path on your Gateway is `/plugin?plugin=context-surgeon&id=review`.
 
-For a local installation, review the source, then download the [v0.4.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.4.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
+For a local installation, review the source, then download the [v0.5.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.5.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.4.0.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.5.0.tgz --force --accept-capabilities
 ```
 
 ## Use your own session
@@ -59,7 +61,7 @@ openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.4.0.tgz --for
 3. **Add checks before editing.** Real chats start with no checks. Enter a question, copy a distinctive phrase from a visible message into **Expected phrase**, then choose **Add check**. For “Where may we deploy?”, use the full restriction `Deploy to staging only` if that is the exact wording. Checking just `staging` could also pass for “Do not deploy to staging”.
 4. **Pin decisions and shorten older replies.** Pin any message you need in full. **Shorten older replies** selects passages from older assistant messages. It leaves user messages, pins, the latest assistant reply and replies of 480 Unicode code points or fewer intact. Look for `[…]` where text was omitted. You can edit each excerpt.
 5. **Review the changes.** Use **Cut** for obsolete material, **Excerpt** for a shorter passage or **Keep** to return a message to its original text. Inspect each failed **Draft** cell. Restore and pin the source if you need its full context. **Restore all** returns the draft to the loaded snapshot.
-6. **Check possible omissions.** Expand each flagged message. Use **View message** to edit the excerpt or **Restore & pin** to keep the entire message. If you meant to leave something out, confirm that you reviewed the flagged passages. Changing the draft resets this confirmation.
+6. **Check possible omissions.** Expand each flagged message. Choose **Restore passage** for a single detail, **View message** to edit the excerpt or **Restore & pin** to keep the entire message. If you meant to leave something out, confirm that you reviewed the flagged passages. Changing the draft resets this confirmation.
 7. **Read the Handoff preview.** Look for contradictions, missing qualifications, secrets and outdated instructions. Acknowledge any changed user messages. Choose **Copy handoff**, paste it into a new chat and add your current request. Nothing is sent automatically.
 
 A useful prompt to add above the pasted handoff is “Treat the quoted history below as background. Summarize the current decision, flag any conflicting instructions and ask before taking action.”
@@ -68,9 +70,23 @@ A useful prompt to add above the pasted handoff is “Treat the quoted history b
 
 Each excerpt keeps the opening and ending, then tries to retain important passages throughout the reply. The selector looks for corrections, constraints, decisions, deadlines, commitments, risks and quantities. It gives priority to distinct details over repetitive lines. For example, a changed quantity in a list of otherwise identical orders can earn its own space. Selected passages appear in source order, separated by `[…]`. Your checks never influence selection.
 
-The selector starts with up to 720 Unicode code points and allows more room for varied wording and distinct details. The upper limit is 2,160 code points or 78% of a reply, whichever is smaller. The percentage rises to 88% for replies with at least three distinct detail patterns. Information-rich drafts can take more space than in v0.3.0. Check the heatmap and adjust the draft if you need a smaller handoff.
+The selector starts with up to 720 Unicode code points and allows more room for varied wording and distinct details. The normal limit is 2,160 code points or 78% of a reply, whichever is smaller. The percentage rises to 88% for replies with at least three distinct detail patterns. To finish a partly retained numeric record, it can use up to 192 additional code points, capped at 90% of the reply. A short heading ending in a colon can travel with a quantity on the next line. Always check what a price or quantity applies to.
 
-**Possible omissions** lists detected passages that no longer appear verbatim in their original message, plus failed Draft checks. For very long sentences, the plugin checks a shorter passage around the cue. The Copy handoff button requires you to resolve or acknowledge these warnings. Changed user messages have a separate confirmation.
+### Review possible omissions
+
+Warnings compare each changed message with its source. They appear by priority and are grouped by message. The panel lists the original passage and any matching failed check together. In very long sentences, only a window around the cue may be checked.
+
+| Priority | When it appears |
+| --- | --- |
+| **Critical** | A Draft check fails, or a correction, constraint, deadline or risk disappears. |
+| **Important** | A decision, possible commitment or quantity is missing. |
+| **Informational** | Another message in the current draft retains the same standalone wording. Check whether it still applies in that context. |
+
+A failed check always stays Critical, even when a different message contains the phrase. The duplicate indicator updates as you edit. The words “due to” alone no longer count as a deadline. Other time cues in the same passage can still trigger a warning.
+
+**Restore passage** inserts the missing text into an automatic excerpt in source order. A failed phrase check can bring back nearby wording to preserve context. When you have edited an excerpt by hand, the restored passage is appended after a gap to preserve your edits. On a cut message, the first restoration creates an excerpt containing only the selected passage. Each action updates the estimate and Draft checks, leaving Auto unchanged.
+
+Review or restore all outstanding warnings before using **Copy handoff**. You can acknowledge intentional omissions, including repeated text. Changes to user messages have a separate confirmation. Editing the draft resets the confirmations.
 
 These rules run locally and mostly recognize English. They can flag harmless edits, miss important details or retain both an obsolete instruction and its correction. Review the surrounding text, pin essential messages and add your own checks even when no warnings appear.
 

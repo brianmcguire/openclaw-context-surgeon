@@ -7,6 +7,12 @@ import {
   type Mode,
   type Part,
 } from "./plan.js";
+import {
+  warningsFor,
+  restorePassage,
+  levels,
+  type Warning,
+} from "./passages.js";
 import { inspection } from "./inspection.js";
 import "./control-ui.css";
 
@@ -121,6 +127,12 @@ export default defineControlUiPlugin({
           },
           go,
           refreshReview,
+          (check) => {
+            const item = warningsFor(parts, review(parts).omissions, [
+              check,
+            ]).find((w) => w.kinds.includes("Failed check"));
+            if (item) recoverItem(item);
+          },
         );
         const total = el("strong");
         const meter = el("meter");
@@ -158,15 +170,56 @@ export default defineControlUiPlugin({
           notice,
           el(
             "small",
-            "These source passages changed or disappeared. Restore the whole message or review the excerpt before copying.",
+            "Restore a passage or pin the whole message. Review any remaining flags before copying.",
           ),
           details,
         );
-        type Warning = { index: number; quote: string; kinds: string[] };
+        const breakdown = el("div");
+        breakdown.className = "cs-tiers";
+        warnings.insertBefore(breakdown, details);
+        const restored = el("small");
+        restored.setAttribute("role", "status");
+        warnings.insertBefore(restored, details);
+        function recoverItem(item: Warning) {
+          const index = item.index;
+          const before = estimate(preview.value);
+          parts[index] = restorePassage(parts[index], item.passage);
+          render();
+          const delta = estimate(preview.value) - before;
+          const note =
+            "Restored passage in message " +
+            (index + 1) +
+            " · " +
+            (delta > 0 ? "+" : "") +
+            number(delta) +
+            " est. tokens";
+          if (warnings.hidden) {
+            feedback.textContent = note;
+            go(index);
+          } else {
+            restored.textContent = note;
+            const next = details.querySelector<HTMLDetailsElement>(
+              'details[data-message="' + (index + 1) + '"]',
+            );
+            if (next) {
+              next.open = true;
+              next.querySelector("summary")?.focus();
+            } else warnings.focus();
+          }
+        }
         function showOmissions(items: Warning[]) {
           warnings.hidden = flag.hidden = consent.hidden = !items.length;
           acknowledge.checked = false;
           details.replaceChildren();
+          breakdown.replaceChildren();
+          restored.textContent = "";
+          for (const level of levels) {
+            const count = items.filter((i) => i.severity === level).length;
+            if (!count) continue;
+            const badge = el("span", level + " " + number(count));
+            badge.dataset.severity = level;
+            breakdown.append(badge);
+          }
           if (!items.length) {
             notice.textContent = "";
             return;
@@ -196,11 +249,15 @@ export default defineControlUiPlugin({
               "Message " +
                 (index + 1) +
                 " · " +
+                group[0].severity +
+                " · " +
                 categories.join(", ") +
                 " (" +
                 group.length +
                 ")",
             );
+            fold.dataset.message = String(index + 1);
+            summary.dataset.severity = group[0].severity;
             const actions = el("div");
             const restore = button(
               "Restore & pin message " + (index + 1),
@@ -223,7 +280,47 @@ export default defineControlUiPlugin({
               if (!fold.open || excerpts.childElementCount) return;
               for (const item of group) {
                 const li = el("li");
-                li.append(el("b", item.kinds.join(" · ")), el("p", item.quote));
+                li.dataset.severity = item.severity;
+                const badge = el("span", item.severity);
+                badge.dataset.severity = item.severity;
+                const part = parts[index];
+                if (!part) continue;
+                const passage = part.text.slice(
+                  item.passage.start,
+                  item.passage.end,
+                );
+                li.append(
+                  badge,
+                  el("b", item.kinds.join(" · ")),
+                  el("p", item.quote),
+                );
+                if (item.duplicate !== undefined)
+                  li.append(
+                    el(
+                      "small",
+                      "Same wording retained in message " +
+                        (item.duplicate + 1) +
+                        ". Check that it still applies here.",
+                    ),
+                  );
+                if (passage !== item.quote)
+                  li.append(el("small", "Restore with context · " + passage));
+                if (part.mode === "shorten" && !part.ranges)
+                  li.append(
+                    el("small", "Appends to the edited excerpt after a gap."),
+                  );
+                const recover = button("Restore passage", () =>
+                  recoverItem(item),
+                );
+                recover.className = "cs-passage";
+                recover.setAttribute(
+                  "aria-label",
+                  "Restore passage " +
+                    (excerpts.childElementCount + 1) +
+                    " from message " +
+                    (index + 1),
+                );
+                li.append(recover);
                 excerpts.append(li);
               }
             };
@@ -285,25 +382,7 @@ export default defineControlUiPlugin({
           );
         }
         function refreshReview(r = review(parts)) {
-          const warnings: Warning[] = r.omissions.map((item) => ({
-            ...item,
-            kinds: [...item.kinds],
-          }));
-          for (const missing of lab.missingChecks()) {
-            const matching = warnings.find(
-              (w) =>
-                w.index === missing.index && w.quote.includes(missing.phrase),
-            );
-            if (matching) {
-              if (!matching.kinds.includes("Failed check"))
-                matching.kinds.unshift("Failed check");
-            } else
-              warnings.push({
-                index: missing.index,
-                kinds: ["Failed check"],
-                quote: missing.phrase,
-              });
-          }
+          const warnings = warningsFor(parts, r.omissions, lab.missingChecks());
           showOmissions(warnings);
           function syncCopy() {
             copy.disabled =
@@ -336,6 +415,7 @@ export default defineControlUiPlugin({
             edit.setAttribute("aria-label", "Excerpt for " + name);
             edit.oninput = () => {
               part.brief = edit.value;
+              part.ranges = undefined;
               update();
             };
             function choose(mode: Mode) {

@@ -14,7 +14,7 @@ const rules = [
   ],
   [
     "Deadline",
-    /\b(?:deadline|due(?: date)?|expires?|cutoff|today|tomorrow|tonight|yesterday|eod|cob|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:by|before|until|after|on) (?:noon|midnight|next week|\d{1,2}\b)|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[:/]\d{1,2}(?:[:/]\d{2,4})?|\d{1,2}\s?(?:am|pm)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/i,
+    /\b(?:deadline|due(?!\s+to\b)(?: date)?|expires?|cutoff|today|tomorrow|tonight|yesterday|eod|cob|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:by|before|until|after|on) (?:noon|midnight|next week|\d{1,2}\b)|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[:/]\d{1,2}(?:[:/]\d{2,4})?|\d{1,2}\s?(?:am|pm)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/i,
   ],
   [
     "Commitment",
@@ -36,6 +36,10 @@ export type Detail = {
   kinds: Kind[];
   quote: string;
 };
+// A number standing alone under a short label needs that label in the handoff.
+export function monetary(text: string) {
+  return /[$€£¥]\s?\d|\d\s?(?:dollars?|usd|eur|gbp)\b/i.test(text);
+}
 export function priority(detail: Detail) {
   return rules.findIndex(([kind]) => detail.kinds.includes(kind));
 }
@@ -56,7 +60,23 @@ export function findDetails(text: string): Detail[] {
       .map(([kind]) => kind);
     if (!kinds.length) return;
     if (end - start <= 360) {
-      details.push({ start, end, kinds, quote });
+      let from = start;
+      if (
+        kinds.includes("Quantity") &&
+        /^(?:[-*•]\s*)?(?:[$€£¥]\s*)?\d/.test(quote)
+      ) {
+        const prefix = chars.slice(Math.max(0, start - 100), start).join("");
+        const heading = prefix.match(
+          /(?:^|\n|[.!?。！？][ \t]+)([^\n:]{1,84}:[ \t]*\r?\n[ \t]*)$/u,
+        );
+        if (heading) from -= Array.from(heading[1].trimStart()).length;
+      }
+      details.push({
+        start: from,
+        end,
+        kinds,
+        quote: chars.slice(from, end).join(""),
+      });
       return;
     }
     const matches = rules

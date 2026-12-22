@@ -3,19 +3,20 @@ import {
   findDetails,
   detailBudget,
   priority,
+  monetary,
   type Detail,
 } from "./details.js";
 // Only use the source text. The checks evaluating this excerpt are independent.
 const gap = "\n[…]\n";
 const cues = [
   /\b(?:correction|corrected|supersedes?|instead of|do not|don['’]t|must not|never|only if|unless|wait for|requires? approval|no longer|not approved|not authorized)\b/i,
-  /\b(?:decided|decision|approved|rejected|must|deadline|due|blocked|blocker|failed|failure|error|warning|rollback|next steps?|action required|todo|owner)\b/i,
+  /\b(?:decided|decision|approved|rejected|must|deadline|due(?!\s+to\b)|blocked|blocker|failed|failure|error|warning|rollback|next steps?|action required|todo|owner)\b/i,
   /\b(?:final|result|version|total|remaining|status|pending|by (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b|\b(?:v?\d+\.\d+\.\d+|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2})\b|[$€£]\d/i,
 ];
 
-type Span = { start: number; end: number };
+export type Span = { start: number; end: number };
 
-function merge(spans: Span[]) {
+export function merge(spans: Span[]) {
   const joined: Span[] = [];
   for (const span of spans.slice().sort((a, b) => a.start - b.start)) {
     const last = joined.at(-1);
@@ -30,10 +31,19 @@ export function smartExcerpt(
   text: string,
   details: Detail[] = findDetails(text),
 ): string {
-  if (text.length <= 480) return text;
+  return selectExcerpt(text, details).brief;
+}
+
+// Track exact source positions, even when the same line occurs more than once.
+export function selectExcerpt(text: string, details: Detail[]) {
+  const intact = () => ({
+    brief: text,
+    ranges: [{ start: 0, end: text.length }],
+  });
+  if (text.length <= 480) return intact();
   const chars = Array.from(text);
   const n = chars.length;
-  if (n <= 480) return text;
+  if (n <= 480) return intact();
   let budget = Math.min(720, Math.floor(n * 0.78));
   // Snap outwards to nearby sentence or line boundaries, then word breaks.
   function boundary(at: number, direction: -1 | 1) {
@@ -101,7 +111,6 @@ export function smartExcerpt(
   }
   for (const span of buckets[0].reverse()) add(span);
   for (const span of buckets[1].reverse()) add(span);
-
   // Keep some interior coverage before spending space on lower-priority numbers.
   const middle = Math.floor(n / 2);
   for (const radius of [84, 60, 36]) {
@@ -153,7 +162,34 @@ export function smartExcerpt(
     }
   }
   if (allowance.varied) for (const span of repeats) add(span);
-  return selected
-    .map((s) => chars.slice(s.start, s.end).join("").trim())
-    .join(gap);
+  // Complete a clipped numeric record without displacing previously selected
+  // text. Allow at most 192 extra code points, keeping at least 10% savings.
+  const numeric = details.filter(
+    (d) =>
+      d.kinds.includes("Quantity") &&
+      selected.some(
+        (s) =>
+          s.start < d.end &&
+          d.start < s.end &&
+          (s.start > d.start || s.end < d.end),
+      ),
+  );
+  numeric.sort((a, b) => Number(monetary(b.quote)) - Number(monetary(a.quote)));
+  budget = Math.min(allowance.limit + 192, Math.floor(n * 0.9));
+  for (const d of numeric) add(d);
+  let cursor = 0,
+    offset = 0;
+  function utf16(at: number) {
+    while (cursor < at) offset += chars[cursor++].length;
+    return offset;
+  }
+  const ranges = selected.map((s) => ({
+    start: utf16(s.start),
+    end: utf16(s.end),
+  }));
+  return { brief: renderRanges(text, ranges), ranges };
+}
+
+export function renderRanges(text: string, ranges: Span[]) {
+  return ranges.map((s) => text.slice(s.start, s.end).trim()).join(gap);
 }

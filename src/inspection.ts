@@ -43,6 +43,7 @@ export function inspection(
   pin: (i: number) => void,
   go: (i: number) => void,
   checksChanged: () => void,
+  recover: (check: Check) => void,
 ) {
   const panel = create("section");
   panel.className = "cs-inspect";
@@ -166,6 +167,11 @@ export function inspection(
         show,
         remove,
       );
+      if (!row.retained) {
+        const passage = action("Restore passage", () => recover(checks[index]));
+        passage.setAttribute("aria-label", "Restore passage · " + row.question);
+        detail.insertBefore(passage, show);
+      }
     };
     rows.forEach((row, j) => {
       const line = body.insertRow();

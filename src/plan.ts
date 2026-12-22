@@ -1,5 +1,5 @@
 import { findDetails, type Detail } from "./details.js";
-import { smartExcerpt } from "./excerpt.js";
+import { selectExcerpt, type Span } from "./excerpt.js";
 
 export type Mode = "keep" | "pin" | "shorten" | "cut";
 export type Part = {
@@ -8,6 +8,7 @@ export type Part = {
   mode: Mode;
   brief: string;
   details: Detail[];
+  ranges?: Span[];
 };
 
 export function estimate(text: string) {
@@ -39,15 +40,16 @@ export function readParts(messages: unknown[]): Part[] {
     ).trim();
     if (!text) continue;
     const details = findDetails(text);
-    const excerpt =
+    const { brief: excerpt, ranges } =
       role === "assistant"
-        ? smartExcerpt(text, details)
-        : Array.from(text).slice(0, 200).join("");
+        ? selectExcerpt(text, details)
+        : { brief: Array.from(text).slice(0, 200).join(""), ranges: undefined };
     parts.push({
       role,
       text,
       mode: "keep",
       details,
+      ranges,
       brief:
         role === "user" && excerpt.length < text.length
           ? excerpt + "…"
