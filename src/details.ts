@@ -2,11 +2,11 @@
 const rules = [
   [
     "Correction",
-    /\b(?:correction|corrected|supersedes?|revised|replaces?|instead of|no longer|actually|changed (?:from|to)|updated (?:to|from))\b/i,
+    /\b(?:correction|corrected|supersedes?|revised|replaces?|instead of|no longer|actually|changed (?:from|to)|updated (?:to|from)|disregard (?:the )?(?:earlier|previous)|(?:new|revised) (?:value|date|amount|total)|was changed)\b/i,
   ],
   [
     "Constraint",
-    /\b(?:do not|don['’]t|must(?: not)?|cannot|can['’]t|never|unless|only (?:if|after|when)|wait (?:for|until)|requires? approval|not (?:approved|authorized|allowed)|forbidden|prohibited|at most|at least|no more than|no later than|maximum|minimum|limit(?:ed)? to|read[- ]only|without (?:permission|approval)|(?:staging|testing|internal|production) only)\b/i,
+    /\b(?:do not|don['’]t|must(?: not)?|cannot|can['’]t|never|unless|only (?:if|after|when)|wait (?:for|until)|requires? approval|not (?:approved|authorized|allowed)|forbidden|prohibited|at most|at least|no more than|no later than|maximum|minimum|limit(?:ed)? to|read[- ]only|without (?:permission|approval|consent)|(?:hold|pause|stop) (?:until|pending)|only (?:use|allow|send|ship)|off limits|no (?:access|changes|exceptions)|requires? (?:consent|authorization)|not permitted|(?:staging|testing|internal|production) only)\b/i,
   ],
   [
     "Decision",
@@ -18,11 +18,15 @@ const rules = [
   ],
   [
     "Commitment",
-    /\b(?:i|we|you|they)['’]ll\b|\b(?:will|shall|promised|committed to|responsible for|assigned to|owner|next steps?|action (?:item|required)|follow[- ]up|todo|agreed to|plan to|scheduled to)\b/i,
+    /\b(?:i|we|you|they)['’]ll\b|\b(?:will|shall|promised|committed to|responsible for|assigned to|owned by|owner|assignee|point of contact|responsibility|handoff to|next steps?|action (?:item|required)|follow[- ]up|todo|agreed to|plan to|scheduled to)\b/i,
   ],
   [
     "Risk",
-    /\b(?:blocked|blocker|failed|failure|error|warning|rollback|unresolved|at risk|outage|pending approval)\b/i,
+    /\b(?:blocked|blocker|failed|failure|error|warning|rollback|unresolved|at risk|timed? out|overdue|regression|unavailable|denied|cannot proceed|outage|pending approval)\b/i,
+  ],
+  [
+    "Reference",
+    /\b(?:ticket|issue|case|build|release|revision|order id|tracking number|reference id)\s*(?:[:=#-]\s*)?(?:[a-z]+-)?\d[\w.-]*\b|\bv?\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b|\b(?:branch|repository|artifact|endpoint|target|region|environment|destination|location|contact)\s*[:=]\s*\S|\b[\w.-]+\.(?:json|ya?ml|toml|csv|sql|md|pdf|xlsx|zip|tgz)\b/i,
   ],
   [
     "Quantity",

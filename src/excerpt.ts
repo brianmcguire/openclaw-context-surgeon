@@ -142,6 +142,67 @@ export function selectExcerpt(text: string, details: Detail[]) {
     }
   }
 
+  // Bisect long replies into progressively smaller sections. Spend the
+  // allowance on underrepresented sections first. Keep the original text
+  // and prefer sentence boundaries over fragments of a line.
+  const coverageLimit = allowance.varied
+    ? Math.min(
+        allowance.limit + Math.min(280, Math.floor(n / 7)),
+        Math.floor(n * 0.88),
+      )
+    : allowance.limit;
+  if (allowance.varied) {
+    budget = coverageLimit;
+    // A trailing block of links or markup can crowd out the last prose.
+    // Extend the closing window to include the last complete substantive line.
+    const tail = chars.slice(-360).join("");
+    const lines = tail.split("\n");
+    let end = n;
+    for (const line of lines.reverse()) {
+      const from = end - Array.from(line).length;
+      if (
+        (line.replace(/https?:\/\/\S+/gi, "").match(/[\p{L}]{2,}/gu)?.length ??
+          0) >= 4
+      ) {
+        if (from < selected.at(-1)!.start && from > n - 360)
+          add({ start: from, end: n });
+        break;
+      }
+      end = from - 1;
+    }
+    for (
+      let divisions = 1;
+      divisions <= 8 && n / divisions >= 280;
+      divisions *= 2
+    ) {
+      const sections = Array.from({ length: divisions }, (_, i) => {
+        const left = Math.floor((i * n) / divisions);
+        const right = Math.floor(((i + 1) * n) / divisions);
+        const coverage = selected.reduce(
+          (count, s) =>
+            count +
+            Math.max(0, Math.min(right, s.end) - Math.max(left, s.start)),
+          0,
+        );
+        return { center: Math.floor((left + right) / 2), coverage };
+      });
+      for (const { center, coverage } of sections.sort(
+        (a, b) => a.coverage - b.coverage,
+      )) {
+        if (coverage > (0.9 * n) / divisions) continue;
+        for (const radius of [76, 52, 32]) {
+          const before = selected;
+          add({
+            start: boundary(center - radius, -1),
+            end: boundary(center + radius, 1),
+          });
+          if (selected !== before) break;
+        }
+      }
+    }
+    // Use any remaining ordinary allowance for gaps and repeated details.
+    budget = allowance.limit;
+  }
   // Give the largest unrepresented sections a chance before keeping more
   // of a repetitive list. Do not split short records if a boundary is nearby.
   const seen = new Set<string>();
@@ -175,7 +236,7 @@ export function selectExcerpt(text: string, details: Detail[]) {
       ),
   );
   numeric.sort((a, b) => Number(monetary(b.quote)) - Number(monetary(a.quote)));
-  budget = Math.min(allowance.limit + 192, Math.floor(n * 0.9));
+  budget = Math.min(coverageLimit + 192, Math.floor(n * 0.9));
   for (const d of numeric) add(d);
   let cursor = 0,
     offset = 0;

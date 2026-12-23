@@ -6,6 +6,7 @@ import {
   handoff,
   omissions,
   automaticBaseline,
+  trim,
   type Part,
   type Check,
 } from "./plan.js";
@@ -16,6 +17,7 @@ export type Recovery = {
   before: number;
   after: number;
   target: number;
+  peak: number;
   changes: Warning[];
   tooLarge: number;
   skipped: number;
@@ -31,6 +33,7 @@ export function recover(
   const parts = input.slice();
   let units = handoff(parts).length;
   const before = Math.ceil(units / 4);
+  let peak = before;
   const changes: Warning[] = [];
   const limit = Number.isSafeInteger(target) && target > 0 ? target : 0;
   const last = parts.findLastIndex((p) => p.role === "assistant");
@@ -114,6 +117,7 @@ export function recover(
     }
     parts[w.index] = next;
     units += cost;
+    peak = Math.max(peak, Math.ceil(units / 4));
     recovered.add(w.quote);
     changes.push(w);
   }
@@ -128,6 +132,7 @@ export function recover(
     before,
     after: estimate(handoff(parts)),
     target: limit,
+    peak,
     changes,
     tooLarge,
     skipped,
@@ -137,4 +142,30 @@ export function recover(
 // Keep Auto independent of the current draft and of the test phrases.
 export function automaticWithRecovery(snapshot: Part[], target: number) {
   return recover(automaticBaseline(snapshot), target).parts;
+}
+
+export const targets = [
+  256, 512, 1024, 2048, 4096, 8192, 16384, 32768,
+] as const;
+
+// Preview an untouched session after shortening. Once the operator edits
+// a draft, price the eligible recoveries on that exact draft instead.
+export function suggestTarget(input: Part[], failed: Check[] = []) {
+  const preview = !input.some((p) => p.mode === "shorten" || p.mode === "cut");
+  const base = preview ? trim(input) : input;
+  const shortening = base.some((p, i) => p.mode !== input[i].mode);
+  const result = recover(
+    base,
+    Number.MAX_SAFE_INTEGER,
+    shortening ? [] : failed,
+  );
+  const suggested = targets.find((n) => n >= result.peak);
+  return {
+    shortening,
+    estimate: result.after,
+    added: result.after - result.before,
+    passages: result.changes.length,
+    suggested,
+    required: result.peak,
+  };
 }

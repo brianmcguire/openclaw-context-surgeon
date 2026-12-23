@@ -1,4 +1,4 @@
-import { recover } from "./recovery.js";
+import { recover, suggestTarget, targets } from "./recovery.js";
 import { defineControlUiPlugin } from "openclaw/plugin-sdk/control-ui";
 import {
   estimate,
@@ -139,11 +139,57 @@ export default defineControlUiPlugin({
         const meter = el("meter");
         meter.setAttribute("aria-label", "Estimated tokens against target");
         const budget = el("select");
-        for (const n of [256, 512, 1024, 2048, 4096, 8192, 16384, 32768])
-          budget.add(new Option(number(n), String(n)));
+        for (const n of targets) budget.add(new Option(number(n), String(n)));
         budget.value = "512";
         const target = el("label", "Target in tokens ");
         target.append(budget);
+        const advice = el("section");
+        advice.className = "cs-advice";
+        advice.setAttribute("aria-label", "Budget recommendation");
+        const projection = el("span");
+        const applyTarget = button("", () => {
+          budget.value = applyTarget.value;
+          update();
+          budget.focus();
+        });
+        advice.append(projection, applyTarget);
+        function advise() {
+          advice.hidden = !parts.length;
+          if (!parts.length) return false;
+          const plan = suggestTarget(parts, lab.missingChecks());
+          const n = plan.suggested;
+          const cost = plan.passages
+            ? " including " +
+              number(plan.passages) +
+              (plan.passages === 1 ? " passage" : " passages") +
+              " (" +
+              (plan.added >= 0 ? "+" : "") +
+              number(plan.added) +
+              ")"
+            : "";
+          projection.textContent =
+            (plan.shortening
+              ? "After shortening"
+              : plan.passages
+                ? "After recovery"
+                : "Current draft") +
+            " · " +
+            number(plan.estimate) +
+            " est. tokens" +
+            cost +
+            ". " +
+            (!n
+              ? "Exceeds the largest target. Shorten the draft first."
+              : n === Number(budget.value)
+                ? "Suggested target selected."
+                : "Suggested target · " + number(n) + ".");
+          applyTarget.hidden = !n || n === Number(budget.value);
+          applyTarget.value = n ? String(n) : "";
+          applyTarget.textContent = n ? "Use " + number(n) + " tokens" : "";
+          applyTarget.title =
+            "Change the target only. Your draft stays unchanged.";
+          return !plan.shortening && plan.passages > 0;
+        }
         const risk = el("p");
         risk.setAttribute("role", "status");
         const preview = el("textarea");
@@ -476,17 +522,8 @@ export default defineControlUiPlugin({
         function refreshReview(r = review(parts)) {
           const warnings = warningsFor(parts, r.omissions, lab.missingChecks());
           showOmissions(warnings);
-          recoverDraft.disabled =
-            r.after > Number(budget.value) ||
-            !warnings.some(
-              (w) =>
-                w.severity !== "Informational" &&
-                parts[w.index].mode === "shorten" &&
-                parts[w.index].role === "assistant" &&
-                w.index !==
-                  parts.findLastIndex((p) => p.role === "assistant") &&
-                !!parts[w.index].ranges,
-            );
+          const canRecover = advise();
+          recoverDraft.disabled = !canRecover || r.after > Number(budget.value);
           function syncCopy() {
             copy.disabled =
               !r.draft ||
@@ -668,6 +705,7 @@ export default defineControlUiPlugin({
           header,
           status,
           tools,
+          advice,
           recovery,
           lab.panel,
           warnings,
