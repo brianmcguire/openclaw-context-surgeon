@@ -1,5 +1,12 @@
 import { automaticWithRecovery } from "./recovery.js";
 import {
+  answerPair,
+  readerPrompt,
+  assessments,
+  answerReview,
+  type Verdict,
+} from "./answer.js";
+import {
   groups,
   group,
   tokenMap,
@@ -58,6 +65,108 @@ export function inspection(
   const score = create("strong");
   score.setAttribute("role", "status");
   const results = create("div");
+  const reviews = answerReview();
+  const reviewPanel = create("details");
+  reviewPanel.className = "cs-answer";
+  const title = create("summary", "Test answer quality");
+  const tally = create("small");
+  tally.setAttribute("role", "status");
+  const active = create("p");
+  const picker = create("div");
+  const field = create("textarea");
+  field.readOnly = true;
+  field.setAttribute("aria-label", "Selected test input");
+  field.hidden = true;
+  const help = create("small");
+  const verdict = create("select");
+  verdict.setAttribute("aria-label", "Which answers were correct?");
+  for (const label of assessments) verdict.append(new Option(label, label));
+  const reviewLabel = create("label", "Which answers were correct? ");
+  reviewLabel.append(verdict);
+  reviewPanel.append(
+    title,
+    active,
+    create(
+      "small",
+      "Test one message in two fresh, isolated chats using the same model, with tools off. Review private text before sharing. The Mac option prepares both inputs for the local helper.",
+    ),
+    picker,
+    help,
+    field,
+    reviewLabel,
+    tally,
+  );
+  const resetInput = () => {
+    field.value = "";
+    field.hidden = true;
+    help.textContent = "";
+    for (const b of picker.querySelectorAll("button"))
+      b.setAttribute("aria-pressed", "false");
+  };
+  reviewPanel.ontoggle = () => {
+    if (!reviewPanel.open) resetInput();
+  };
+  function refreshRatings() {
+    const r = reviews.summary(parts, checks);
+    tally.textContent = r.rated
+      ? "Your review · " +
+        r.rated +
+        " rated · Original " +
+        r.original +
+        "/" +
+        r.rated +
+        " · Draft " +
+        r.draft +
+        "/" +
+        r.rated +
+        " · Both " +
+        r.both +
+        "/" +
+        r.rated
+      : "Rate the answers against the source. Equivalent wording counts. Unrated questions have no score.";
+  }
+  function selectAnswer(check: Check) {
+    resetInput();
+    active.textContent =
+      "Message " + (check.index + 1) + " · " + check.question;
+    const pair = answerPair(parts, check);
+    const show = (label: string, value: () => string, instructions: string) => {
+      const button = action(label, () => {
+        resetInput();
+        button.setAttribute("aria-pressed", "true");
+        field.value = value();
+        help.textContent = instructions;
+        field.hidden = false;
+        field.focus();
+        field.select();
+      });
+      button.setAttribute("aria-pressed", "false");
+      return button;
+    };
+    picker.replaceChildren(
+      show(
+        "Original prompt",
+        () => readerPrompt(pair, "original"),
+        "Use the full source message in the first chat.",
+      ),
+      show(
+        "Draft prompt",
+        () => readerPrompt(pair, "draft"),
+        "Use the edited message in a new chat without the original.",
+      ),
+      show(
+        "Mac input",
+        () => JSON.stringify(pair),
+        "Private JSON for AnswerCheck.swift. Copy into the local helper only. This contains both versions. See the README for setup.",
+      ),
+    );
+    refreshRatings();
+    verdict.value = reviews.get(check);
+    verdict.onchange = () => {
+      reviews.rate(check, pair, verdict.value as Verdict);
+      refreshRatings();
+    };
+  }
   const form = create("form");
   const question = create("input");
   question.placeholder = "Question";
@@ -79,6 +188,7 @@ export function inspection(
     detail,
     form,
     feedback,
+    reviewPanel,
     create(
       "small",
       "Checks match exact text in the same message. They do not measure a model’s recall or verify meaning.",
@@ -94,6 +204,15 @@ export function inspection(
   let selected = 0,
     column = 2,
     segment = 0;
+  function clearReview() {
+    reviews.clear();
+    resetInput();
+    picker.replaceChildren();
+    reviewPanel.open = false;
+    verdict.onchange = null;
+    active.textContent = tally.textContent = "";
+    verdict.value = "Unrated";
+  }
   function test() {
     const rows = retention(parts, checks);
     const automatic = retention(autoParts, checks);
@@ -115,7 +234,11 @@ export function inspection(
     results.replaceChildren();
     detail.replaceChildren();
     detail.hidden = !rows.length;
-    if (!rows.length) return;
+    reviewPanel.hidden = !rows.length;
+    if (!rows.length) {
+      clearReview();
+      return;
+    }
     const table = create("table");
     table.setAttribute("aria-label", "Memory retention results");
     const phases = ["Original", "Auto", "Draft"];
@@ -128,6 +251,7 @@ export function inspection(
       selected = index;
       column = phase;
       const row = rows[index];
+      selectAnswer(checks[index]);
       buttons.forEach((line, j) =>
         line.forEach((button, k) =>
           button.setAttribute(
@@ -360,6 +484,7 @@ export function inspection(
       example: boolean,
       row?: Parameters<typeof sessionUsage>[0],
     ) {
+      clearReview();
       checks = example ? exampleChecks.map((c) => ({ ...c })) : [];
       parts = input;
       source = input.map((p) => ({ ...p }));

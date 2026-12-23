@@ -638,3 +638,16 @@
   color: var(--cs-action);
   font-weight: 600;
 }
+
+.cs-inspect .cs-answer {
+  padding: 10px 12px;
+  border: 1px solid var(--cs-edge);
+  background: var(--cs-panel);
+  overflow-wrap: anywhere;
+}
+.cs-answer summary { font-size: 14px; color: var(--cs-action); cursor: pointer; font-weight: 600; }
+.cs-answer p { font-size: 14px; margin: 10px 0; color: var(--cs-ink); }
+.cs-answer label { display: block; font-size: 13px; margin-top: 10px; }
+.cs-answer select { max-width: 100%; margin-top: 3px; }
+.cs-answer summary:focus-visible { outline: 2px solid var(--cs-action); outline-offset: 2px; }
+.cs-answer textarea { min-height: 9rem; }

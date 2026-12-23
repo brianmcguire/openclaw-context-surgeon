@@ -22,23 +22,23 @@ Open **Pages → Context Surgeon**. Look for the brain icon. The fictional Night
 
 **1. Inspect the original in Pop.** The handoff uses an estimated 506 of 512 tokens. Select **Assistant** on the heatmap to find the long stock report. The budget preview estimates 195 tokens after shortening and suggests 256, the smallest preset that fits. Leave the target at 512 for this walkthrough. All five checked phrases are present. The Auto column predicts that shortening will keep the final box count.
 
-![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/dashboard-pop.png)
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.9.0/docs/dashboard-pop.png)
 
 **2. Choose Shorten older replies.** The estimated handoff drops to 195 tokens. All five checks still pass. Select the Draft cell for “Was the final box counted?” to see that the excerpt kept `Box 32 · A3` at the end. Here the same dashboard is shown in Ink.
 
-![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/dashboard-ink.png)
+![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.9.0/docs/dashboard-ink.png)
 
 **3. Review possible omissions.** Even with a perfect score, some inventory lines are missing. Expand **Message 2** to see the original wording, including the omitted box counts. For this example, leave the report shortened for the next step.
 
 **4. Try a check that fails.** Enter “Was box eight included?” and the exact phrase `Box 8 · A3`, then choose **Add check**. Select the failed Draft cell. The warning for Box 8 moves to the top of Message 2 and becomes **Critical**.
 
-![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/omissions.png)
+![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.9.0/docs/omissions.png)
 
 **5. Recover Box 8.** Choose **Recover to target**, then open **Review restored passages**. The full stock line returns in its original position. The handoff grows from 195 to 209 estimated tokens and all six Draft checks pass. Auto still passes five. The rest of the stock report stays shortened. Choose **Undo recovery** to return to the 195-token draft. You can still choose **Restore passage** for a single warning or **Restore & pin** for the whole report.
 
-![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/recovery.png)
+![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.9.0/docs/recovery.png)
 
-The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/dashboard-night.png).
+The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.9.0/docs/dashboard-night.png).
 
 ## Install
 
@@ -50,10 +50,10 @@ openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept
 
 This accepts a native Control UI module that shares your authenticated Gateway access. Review the plugin before installing. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions, reload the Control UI and open **Pages → Context Surgeon**. The direct path on your Gateway is `/plugin?plugin=context-surgeon&id=review`.
 
-For a local installation, review the source, then download the [v0.8.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.8.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
+For a local installation, review the source, then download the [v0.9.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.9.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.8.0.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.9.0.tgz --force --accept-capabilities
 ```
 
 ## Use your own session
@@ -89,6 +89,12 @@ The selector avoids spending extra space on repeated detail patterns, skips elig
 Each excerpt keeps the opening and ending, then tries to retain important passages throughout the reply. The selector looks for corrections, constraints, decisions, deadlines, commitments, risks, quantities and references such as ticket numbers, filenames, versions and labeled destinations. It gives priority to distinct details over repetitive lines. For example, a changed quantity in a list of otherwise identical orders can earn its own space. Selected passages appear in source order, separated by `[…]`. Your checks never influence selection.
 
 The selector starts with up to 720 Unicode code points and allows more room for varied wording and distinct details. The normal limit is 2,160 code points or 78% of a reply, whichever is smaller. The percentage rises to 88% for replies with at least three distinct detail patterns. For varied text, the selector divides longer replies into progressively smaller sections and samples the least represented sections first. It can keep a closing sentence before a long footer. This adds up to 280 code points within an 88% ceiling. Repetitive messages with little vocabulary skip this step. To finish a partly retained numeric record, it can use up to 192 additional code points, capped at 90% of the reply. A short heading ending in a colon can travel with a quantity on the next line. Always check what a price or quantity applies to.
+
+### Closing passages and displaced details
+
+When the last line is mostly links or markup, **Closing passage** looks back for the last substantive line. It can also fill a short gap near the end of a reply or complete a clipped closing instruction. It examines the last 1,600 code points and can preserve up to 300 from a closing line. A long footer can still be abbreviated.
+
+**Protected detail** means task-based ranking would have left out a detail that ordinary sampling retained. The selector compares both sets of ranges and tries to add back detected facts, numbers and lines containing restriction cues. These two safeguards add only source text in its original order. Together they may extend a varied reply by at most 320 code points, up to 94% of its length, before recovery. Warnings and checks still matter when a passage cannot fit.
 
 ### Automatic recovery and token limits
 
@@ -143,6 +149,32 @@ Estimates use one token per four UTF-16 code units of formatted text. Actual tok
 The score is the percentage of checks passing in **Draft**. Each check matches exact, case-sensitive text in the **last original message** containing the phrase. A copy elsewhere cannot rescue a failed check. Use a longer phrase if several messages repeat the same words.
 
 **100% means every phrase you chose survived.** The test does not ask a model to recall facts, evaluate meaning or catch an unchecked omission. A paraphrase can fail even when accurate. A sentence can pass even if an edit reverses its meaning. Review the handoff before relying on it.
+
+### Test answer quality
+
+An exact phrase can survive while the explanation around it disappears. To check whether a reader can still answer, use **Test answer quality** below the retention results. This evaluates one source message at a time. It does not test the entire session.
+
+1. Add a specific question and a phrase from the original message, or select a cell in an existing check. Avoid putting the answer in the question. Shorten the draft.
+2. Open **Test answer quality**. Choose **Original prompt** and give the selected text to a model in a fresh chat with tools and prior memory off. Use **Draft prompt** in a second fresh chat with the same model. Keep private material on an approved local device. The plugin makes no requests to a model.
+3. Compare the answers against the source. Count a paraphrase if it preserves the decision, amount and any conditions. An unsupported guess or an omitted restriction should fail. If the model also fails on the original, the test cannot attribute that miss to shortening.
+4. Choose which answers were correct. Your ratings stay separate from the phrase scores. Editing the tested text clears its rating. Removing a check, reloading or changing snapshots clears the corresponding results.
+
+![Comparing the draft answer for Box 8 with the original in the Ink theme](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.9.0/docs/answer-check.png)
+
+**Optional on-device reader for Mac** — On a Mac with macOS 26 or later, the Swift toolchain and an available Apple on-device language model, run the following from the [v0.9.0 source checkout](https://github.com/brianmcguire/openclaw-context-surgeon/tree/v0.9.0). The [reader](https://github.com/brianmcguire/openclaw-context-surgeon/blob/v0.9.0/tools/AnswerCheck.swift) lives in the source distribution and runs separately from the Gateway.
+
+```sh
+reader_dir=$(mktemp -d)
+swiftc -parse-as-library tools/AnswerCheck.swift -o "$reader_dir/answer-check"
+```
+
+Select **Mac input**. Review the JSON before copying it. It contains the question, the full original message and its draft. Keep it off shared clipboards and never paste this combined input into a model chat. In the same terminal, run the next command while the JSON is on your clipboard.
+
+```sh
+pbpaste | "$reader_dir/answer-check"
+```
+
+The helper gives each message to a separate on-device model session with no tools and prints both answers as JSON. A cut message returns `UNKNOWN`. Read the answers and enter your judgment in the dashboard. The helper never writes the passages to disk, but your clipboard and terminal may retain sensitive text. A refusal or context limit can prevent a result. Leave the check unrated in that case.
 
 ## Troubleshooting and privacy
 

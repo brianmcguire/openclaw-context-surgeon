@@ -144,109 +144,157 @@ export function selectExcerpt(text: string, details: Detail[], request = "") {
   }
 
   const signals = rankPassages(chars, request);
-  // Reserve space for connections that keyword-based detail rules miss.
-  // A candidate overlapping an existing excerpt costs only the new text.
-  for (const signal of signals) add({ start: signal.start, end: signal.end });
+  const foundation = selected;
+  function sample(withSignals: boolean) {
+    selected = foundation;
+    budget = allowance.limit;
+    // Reserve space for connections that keyword-based detail rules miss.
+    // A candidate overlapping an existing excerpt costs only the new text.
+    if (withSignals)
+      for (const signal of signals)
+        add({ start: signal.start, end: signal.end });
 
-  // Bisect long replies into progressively smaller sections. Spend the
-  // allowance on underrepresented sections first. Keep the original text
-  // and prefer sentence boundaries over fragments of a line.
-  const coverageLimit = allowance.varied
-    ? Math.min(
-        allowance.limit + Math.min(280, Math.floor(n / 7)),
-        Math.floor(n * 0.88),
-      )
-    : allowance.limit;
-  if (allowance.varied) {
-    budget = coverageLimit;
-    // A trailing block of links or markup can crowd out the last prose.
-    // Extend the closing window to include the last complete substantive line.
-    const tail = chars.slice(-360).join("");
-    const lines = tail.split("\n");
-    let end = n;
-    for (const line of lines.reverse()) {
-      const from = end - Array.from(line).length;
-      if (
-        (line.replace(/https?:\/\/\S+/gi, "").match(/[\p{L}]{2,}/gu)?.length ??
-          0) >= 4
-      ) {
-        if (from < selected.at(-1)!.start && from > n - 360)
-          add({ start: from, end: n });
-        break;
+    // Bisect long replies into progressively smaller sections. Spend the
+    // allowance on underrepresented sections first. Keep the original text
+    // and prefer sentence boundaries over fragments of a line.
+    const coverageLimit = allowance.varied
+      ? Math.min(
+          allowance.limit + Math.min(280, Math.floor(n / 7)),
+          Math.floor(n * 0.88),
+        )
+      : allowance.limit;
+    if (allowance.varied) {
+      budget = coverageLimit;
+      // A trailing block of links or markup can crowd out the last prose.
+      // Extend the closing window to include the last complete substantive line.
+      const tail = chars.slice(-360).join("");
+      const lines = tail.split("\n");
+      let end = n;
+      for (const line of lines.reverse()) {
+        const from = end - Array.from(line).length;
+        if (
+          (line.replace(/https?:\/\/\S+/gi, "").match(/[\p{L}]{2,}/gu)
+            ?.length ?? 0) >= 4
+        ) {
+          if (from < selected.at(-1)!.start && from > n - 360)
+            add({ start: from, end: n });
+          break;
+        }
+        end = from - 1;
       }
-      end = from - 1;
-    }
-    for (
-      let divisions = 1;
-      divisions <= 8 && n / divisions >= 280;
-      divisions *= 2
-    ) {
-      const sections = Array.from({ length: divisions }, (_, i) => {
-        const left = Math.floor((i * n) / divisions);
-        const right = Math.floor(((i + 1) * n) / divisions);
-        const coverage = selected.reduce(
-          (count, s) =>
-            count +
-            Math.max(0, Math.min(right, s.end) - Math.max(left, s.start)),
-          0,
-        );
-        return { center: Math.floor((left + right) / 2), coverage };
-      });
-      for (const { center, coverage } of sections.sort(
-        (a, b) => a.coverage - b.coverage,
-      )) {
-        if (coverage > (0.9 * n) / divisions) continue;
-        for (const radius of divisions <= 4 ? [76, 52, 32] : [64, 42]) {
-          const before = selected;
-          add({
-            start: boundary(center - radius, -1),
-            end: boundary(center + radius, 1),
-          });
-          if (selected !== before) break;
+      for (
+        let divisions = 1;
+        divisions <= 8 && n / divisions >= 280;
+        divisions *= 2
+      ) {
+        const sections = Array.from({ length: divisions }, (_, i) => {
+          const left = Math.floor((i * n) / divisions);
+          const right = Math.floor(((i + 1) * n) / divisions);
+          const coverage = selected.reduce(
+            (count, s) =>
+              count +
+              Math.max(0, Math.min(right, s.end) - Math.max(left, s.start)),
+            0,
+          );
+          return { center: Math.floor((left + right) / 2), coverage };
+        });
+        for (const { center, coverage } of sections.sort(
+          (a, b) => a.coverage - b.coverage,
+        )) {
+          if (coverage > (0.9 * n) / divisions) continue;
+          for (const radius of divisions <= 4 ? [76, 52, 32] : [64, 42]) {
+            const before = selected;
+            add({
+              start: boundary(center - radius, -1),
+              end: boundary(center + radius, 1),
+            });
+            if (selected !== before) break;
+          }
         }
       }
+      // Leave lower-priority gaps alone once the ordinary allowance is spent.
+      budget = allowance.limit;
     }
-    // Leave lower-priority gaps alone once the ordinary allowance is spent.
-    budget = allowance.limit;
-  }
-  // Spend remaining space on the largest gaps, up to three more windows.
-  const seen = new Set<string>();
-  for (let pass = 0; allowance.varied && pass < 3; pass++) {
-    const holes = selected
-      .slice(1)
-      .map((next, i) => ({ start: selected[i].end, end: next.start }))
-      .filter((s) => s.end - s.start > 180 && !seen.has(s.start + "-" + s.end))
-      .sort((a, b) => b.end - b.start - (a.end - a.start));
-    if (!holes.length) break;
-    const hole = holes[0];
-    seen.add(hole.start + "-" + hole.end);
-    const at = Math.floor((hole.start + hole.end) / 2);
-    for (const radius of [88, 60, 40]) {
-      const before = selected;
-      add({ start: boundary(at - radius, -1), end: boundary(at + radius, 1) });
-      if (before !== selected) break;
+    // Spend remaining space on the largest gaps, up to three more windows.
+    const seen = new Set<string>();
+    for (let pass = 0; allowance.varied && pass < 3; pass++) {
+      const holes = selected
+        .slice(1)
+        .map((next, i) => ({ start: selected[i].end, end: next.start }))
+        .filter(
+          (s) => s.end - s.start > 180 && !seen.has(s.start + "-" + s.end),
+        )
+        .sort((a, b) => b.end - b.start - (a.end - a.start));
+      if (!holes.length) break;
+      const hole = holes[0];
+      seen.add(hole.start + "-" + hole.end);
+      const at = Math.floor((hole.start + hole.end) / 2);
+      for (const radius of [88, 60, 40]) {
+        const before = selected;
+        add({
+          start: boundary(at - radius, -1),
+          end: boundary(at + radius, 1),
+        });
+        if (before !== selected) break;
+      }
     }
-  }
 
-  // Complete a clipped numeric record without displacing previously selected
-  // text. Allow at most 192 extra code points, keeping at least 10% savings.
-  const numeric = details.filter(
-    (d) =>
-      d.kinds.includes("Quantity") &&
-      selected.some(
-        (s) =>
-          s.start < d.end &&
-          d.start < s.end &&
-          (s.start > d.start || s.end < d.end),
-      ),
-  );
-  numeric.sort((a, b) => Number(monetary(b.quote)) - Number(monetary(a.quote)));
-  budget = Math.min(coverageLimit + 192, Math.floor(n * 0.9));
-  for (const d of numeric) add(d);
-  // Trim dangling line fragments and verbatim repeat lines without moving
-  // any kept passage. Never remove a selected fact or split a source record.
+    // Complete a clipped numeric record without displacing previously selected
+    // text. Allow at most 192 extra code points, keeping at least 10% savings.
+    const numeric = details.filter(
+      (d) =>
+        d.kinds.includes("Quantity") &&
+        selected.some(
+          (s) =>
+            s.start < d.end &&
+            d.start < s.end &&
+            (s.start > d.start || s.end < d.end),
+        ),
+    );
+    numeric.sort(
+      (a, b) => Number(monetary(b.quote)) - Number(monetary(a.quote)),
+    );
+    budget = Math.min(coverageLimit + 192, Math.floor(n * 0.9));
+    for (const d of numeric) add(d);
+    // Trim dangling line fragments and verbatim repeat lines without moving
+    // any kept passage. Never remove a selected fact or split a source record.
+    if (allowance.varied) {
+      selected = compactRanges(chars, selected, [...details, ...signals]);
+    }
+    return selected;
+  }
+  // Compare the ranked selection with coverage sampling from the same
+  // starting ranges. The comparison receives no questions or expected text.
+  const neutral = signals.length && allowance.varied ? sample(false) : [];
+  selected = sample(true);
+  const additions: string[] = [];
   if (allowance.varied) {
-    selected = compactRanges(chars, selected, [...details, ...signals]);
+    const size = (ranges: Span[]) =>
+      ranges.reduce((n, r) => n + r.end - r.start, 0) +
+      Math.max(0, ranges.length - 1) * gap.length;
+    const baseline = size(selected);
+    budget = Math.min(baseline + 320, Math.floor(n * 0.94));
+    const extend = (span: Span, label: string) => {
+      if (selected.some((r) => r.start <= span.start && r.end >= span.end))
+        return;
+      const fragment = chars.slice(span.start, span.end).join("").trim();
+      if (
+        !fragment ||
+        selected.some((r) =>
+          chars.slice(r.start, r.end).join("").includes(fragment),
+        )
+      )
+        return;
+      const before = selected;
+      add(span);
+      if (selected !== before) additions.push(label);
+    };
+    for (const span of closingPassages(chars, selected))
+      extend(span, "Closing passage");
+    // Only restore from the original locations, preserving every existing
+    // range. A neutral sample cannot override a ranked passage or a pin.
+    for (const span of displacedDetails(chars, neutral, selected, ranked))
+      extend(span, "Protected detail");
   }
   let cursor = 0,
     offset = 0;
@@ -267,7 +315,11 @@ export function selectExcerpt(text: string, details: Detail[], request = "") {
         .map((s) => s.reason),
     ),
   ];
-  return { brief: renderRanges(text, ranges), ranges, reasons };
+  return {
+    brief: renderRanges(text, ranges),
+    ranges,
+    reasons: [...new Set([...reasons, ...additions])],
+  };
 }
 
 export function renderRanges(text: string, ranges: Span[]) {
@@ -338,4 +390,97 @@ function compactRanges(chars: string[], spans: Span[], protectedSpans: Span[]) {
     if (keep < end) result.push({ start: keep, end });
   }
   return result.filter((s) => chars.slice(s.start, s.end).join("").trim());
+}
+
+// Inspect a bounded suffix. Skip link lists and markup, then complete the
+// last substantive line if a footer or a partial cut obscures it.
+function closingPassages(chars: string[], kept: Span[]) {
+  const n = chars.length,
+    spans: Span[] = [];
+  const floor = Math.max(0, n - 1600);
+  let end = n,
+    footer = false;
+  while (end > floor) {
+    let start = end;
+    while (start > floor && chars[start - 1] !== "\n") start--;
+    const raw = chars.slice(start, end).join("").trim();
+    const urls = raw.match(/https?:\/\/\S+/gi) ?? [];
+    const prose = raw.replace(/https?:\/\/\S+/gi, "");
+    if (
+      raw &&
+      (urls.length >= 2 ||
+        urls.join("").length > raw.length * 0.55 ||
+        (prose.match(/[\p{L}]{2,}/gu)?.length ?? 0) < 3)
+    )
+      footer = true;
+    else if (raw) {
+      if (
+        footer ||
+        (/\b(?:next|please|decision|final|must|before|after|until|only|never|wait|remember|confirm)\b/i.test(
+          raw,
+        ) &&
+          start < kept.at(-1)!.start &&
+          end > kept.at(-1)!.start)
+      ) {
+        const from = Math.max(start, end - 300);
+        let at = from;
+        while (at > start && at < end && !/\s/u.test(chars[at - 1])) at++;
+        if (at < end) spans.push({ start: at, end });
+      }
+      break;
+    }
+    end = start - 1;
+  }
+  // Close a short break in the last paragraph, particularly when an
+  // otherwise intact sentence would end mid-thought.
+  const last = kept.at(-1)!,
+    prior = kept.at(-2);
+  if (prior && n - last.start <= 640 && last.start - prior.end <= 144) {
+    const missing = chars.slice(prior.end, last.start).join("");
+    if (
+      /[\p{L}]{3}/u.test(missing) &&
+      !/https?:\/\//i.test(missing) &&
+      !missing.trim().includes("\n") &&
+      (chars[prior.end - 1] !== "\n" ||
+        /\b(?:must|only|until|before|final|decision|never)\b/i.test(missing))
+    )
+      spans.push({ start: prior.end, end: last.start });
+  }
+  return spans;
+}
+function displacedDetails(
+  chars: string[],
+  neutral: Span[],
+  kept: Span[],
+  ranked: Detail[],
+) {
+  if (!neutral.length) return [];
+  const lost = (p: Span) =>
+    neutral.some((s) => s.start <= p.start && p.end <= s.end) &&
+    !kept.some((s) => s.start <= p.start && p.end <= s.end);
+  const result: Span[] = ranked.filter(lost);
+  for (const s of neutral) {
+    let start = s.start;
+    for (let end = start; end <= s.end; end++) {
+      if (
+        end < s.end &&
+        chars[end] !== "\n" &&
+        !(/[.!?。！？]/u.test(chars[end]) && /\s/u.test(chars[end + 1]))
+      )
+        continue;
+      const finish = end === s.end || chars[end] === "\n" ? end : end + 1;
+      const span = { start, end: finish };
+      if (finish - start <= 240 && lost(span)) {
+        const line = chars.slice(start, finish).join("");
+        if (
+          /\d|\b(?:only|without|should|avoid|except|pending|until|before|after|not|never|must|unless)\b/i.test(
+            line,
+          )
+        )
+          result.push(span);
+      }
+      start = end + 1;
+    }
+  }
+  return result;
 }
