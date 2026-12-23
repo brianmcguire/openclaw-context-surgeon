@@ -1,6 +1,6 @@
 {
   "name": "@brianmcguire/openclaw-context-surgeon",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Review visible OpenClaw history, protect critical instructions and build a smaller handoff for a new session.",
   "repository": "github:brianmcguire/openclaw-context-surgeon",
   "author": "Brian McGuire",

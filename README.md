@@ -18,27 +18,27 @@ If you just need to continue a short conversation, stay in that chat. Context Su
 
 ### Try the Night Train example
 
-Open **Pages → Context Surgeon**. The fictional Night Train order is ready to try without a model or a real session. Follow the **Draft** column as you work.
+Open **Pages → Context Surgeon**. Look for the brain icon. The fictional Night Train order is ready to try without a model or a real session. Follow the **Draft** column as you work.
 
 **1. Inspect the original in Pop.** The handoff uses an estimated 506 of 512 tokens. Select **Assistant** on the heatmap to find the long stock report. The budget preview estimates 195 tokens after shortening and suggests 256, the smallest preset that fits. Leave the target at 512 for this walkthrough. All five checked phrases are present. The Auto column predicts that shortening will keep the final box count.
 
-![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.7.0/docs/dashboard-pop.png)
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/dashboard-pop.png)
 
 **2. Choose Shorten older replies.** The estimated handoff drops to 195 tokens. All five checks still pass. Select the Draft cell for “Was the final box counted?” to see that the excerpt kept `Box 32 · A3` at the end. Here the same dashboard is shown in Ink.
 
-![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.7.0/docs/dashboard-ink.png)
+![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/dashboard-ink.png)
 
 **3. Review possible omissions.** Even with a perfect score, some inventory lines are missing. Expand **Message 2** to see the original wording, including the omitted box counts. For this example, leave the report shortened for the next step.
 
 **4. Try a check that fails.** Enter “Was box eight included?” and the exact phrase `Box 8 · A3`, then choose **Add check**. Select the failed Draft cell. The warning for Box 8 moves to the top of Message 2 and becomes **Critical**.
 
-![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.7.0/docs/omissions.png)
+![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/omissions.png)
 
 **5. Recover Box 8.** Choose **Recover to target**, then open **Review restored passages**. The full stock line returns in its original position. The handoff grows from 195 to 209 estimated tokens and all six Draft checks pass. Auto still passes five. The rest of the stock report stays shortened. Choose **Undo recovery** to return to the 195-token draft. You can still choose **Restore passage** for a single warning or **Restore & pin** for the whole report.
 
-![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.7.0/docs/recovery.png)
+![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/recovery.png)
 
-The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.7.0/docs/dashboard-night.png).
+The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.8.0/docs/dashboard-night.png).
 
 ## Install
 
@@ -50,10 +50,10 @@ openclaw plugins install clawhub:@brianmcguire/openclaw-context-surgeon --accept
 
 This accepts a native Control UI module that shares your authenticated Gateway access. Review the plugin before installing. If you use a plugin allowlist, include `context-surgeon`. Follow the installer's restart instructions, reload the Control UI and open **Pages → Context Surgeon**. The direct path on your Gateway is `/plugin?plugin=context-surgeon&id=review`.
 
-For a local installation, review the source, then download the [v0.7.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.7.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
+For a local installation, review the source, then download the [v0.8.0 archive](https://github.com/brianmcguire/openclaw-context-surgeon/releases/tag/v0.8.0) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.7.0.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.8.0.tgz --force --accept-capabilities
 ```
 
 ## Use your own session
@@ -75,6 +75,14 @@ A useful prompt to add above the pasted handoff is “Treat the quoted history b
 The budget preview estimates the full handoff, including message labels and gaps. Before you shorten an intact session, it previews automatic shortening with pins protected. Once you have excerpts or cuts, it uses your current draft and includes eligible recoveries for failed checks. It suggests the smallest preset that fits the projected handoff and any intermediate recovery step. If even 32,768 tokens would be too small, shorten the draft further.
 
 Choose the **Use … tokens** button to change the target. This leaves the draft as written. Choose **Shorten older replies** or **Recover to target** to apply the corresponding action. The suggestion does not know how many tokens the receiving model has available. Leave space for instructions and the next reply.
+
+### Why a passage was kept
+
+An automatic excerpt can show **Request match**, **Reason** or **Condition** above its text. For example, if you ask about delivery costs, a sentence about a shipping fee can match even though the wording differs. A sentence beginning “Provided that…” can also earn space for a dependency that explains a decision. Changing an excerpt by hand hides the automatic labels.
+
+Ranking runs locally. It compares the reply with up to the last 2,000 code units of the preceding user message. It groups related English terms, gives more weight to words that distinguish one passage from the rest of the reply, and looks for explanations, dependencies and exceptions. It ranks up to four short passages by relevance and length. Existing priority rules for explicit constraints and corrections take precedence. The labels describe selection cues. They do not verify a claim or resolve conflicting instructions.
+
+The selector avoids spending extra space on repeated detail patterns, skips eligible repeated lines and trims incomplete line fragments near gaps. It preserves source order and marks gaps. Very long sentences, uncommon wording and languages outside the English cue list can still be missed. Add a check or pin the source for anything essential.
 
 ### Selecting passages
 

@@ -1,3 +1,4 @@
+import { rankPassages } from "./importance.js";
 import {
   detailShape,
   findDetails,
@@ -35,8 +36,9 @@ export function smartExcerpt(
 }
 
 // Track exact source positions, even when the same line occurs more than once.
-export function selectExcerpt(text: string, details: Detail[]) {
+export function selectExcerpt(text: string, details: Detail[], request = "") {
   const intact = () => ({
+    reasons: [] as string[],
     brief: text,
     ranges: [{ start: 0, end: text.length }],
   });
@@ -132,15 +134,19 @@ export function selectExcerpt(text: string, details: Detail[]) {
       b.start - a.start,
   );
   const shapes = new Set<string>();
-  const repeats: Span[] = [];
+
   for (const d of ranked) {
     const shape = detailShape(d);
-    if (shapes.has(shape)) repeats.push(d);
-    else {
+    if (!shapes.has(shape)) {
       shapes.add(shape);
       add(d);
     }
   }
+
+  const signals = rankPassages(chars, request);
+  // Reserve space for connections that keyword-based detail rules miss.
+  // A candidate overlapping an existing excerpt costs only the new text.
+  for (const signal of signals) add({ start: signal.start, end: signal.end });
 
   // Bisect long replies into progressively smaller sections. Spend the
   // allowance on underrepresented sections first. Keep the original text
@@ -190,7 +196,7 @@ export function selectExcerpt(text: string, details: Detail[]) {
         (a, b) => a.coverage - b.coverage,
       )) {
         if (coverage > (0.9 * n) / divisions) continue;
-        for (const radius of [76, 52, 32]) {
+        for (const radius of divisions <= 4 ? [76, 52, 32] : [64, 42]) {
           const before = selected;
           add({
             start: boundary(center - radius, -1),
@@ -200,13 +206,12 @@ export function selectExcerpt(text: string, details: Detail[]) {
         }
       }
     }
-    // Use any remaining ordinary allowance for gaps and repeated details.
+    // Leave lower-priority gaps alone once the ordinary allowance is spent.
     budget = allowance.limit;
   }
-  // Give the largest unrepresented sections a chance before keeping more
-  // of a repetitive list. Do not split short records if a boundary is nearby.
+  // Spend remaining space on the largest gaps, up to three more windows.
   const seen = new Set<string>();
-  for (let pass = 0; allowance.varied && pass < 8; pass++) {
+  for (let pass = 0; allowance.varied && pass < 3; pass++) {
     const holes = selected
       .slice(1)
       .map((next, i) => ({ start: selected[i].end, end: next.start }))
@@ -216,13 +221,13 @@ export function selectExcerpt(text: string, details: Detail[]) {
     const hole = holes[0];
     seen.add(hole.start + "-" + hole.end);
     const at = Math.floor((hole.start + hole.end) / 2);
-    for (const radius of [95, 68, 44]) {
+    for (const radius of [88, 60, 40]) {
       const before = selected;
       add({ start: boundary(at - radius, -1), end: boundary(at + radius, 1) });
       if (before !== selected) break;
     }
   }
-  if (allowance.varied) for (const span of repeats) add(span);
+
   // Complete a clipped numeric record without displacing previously selected
   // text. Allow at most 192 extra code points, keeping at least 10% savings.
   const numeric = details.filter(
@@ -238,6 +243,11 @@ export function selectExcerpt(text: string, details: Detail[]) {
   numeric.sort((a, b) => Number(monetary(b.quote)) - Number(monetary(a.quote)));
   budget = Math.min(coverageLimit + 192, Math.floor(n * 0.9));
   for (const d of numeric) add(d);
+  // Trim dangling line fragments and verbatim repeat lines without moving
+  // any kept passage. Never remove a selected fact or split a source record.
+  if (allowance.varied) {
+    selected = compactRanges(chars, selected, [...details, ...signals]);
+  }
   let cursor = 0,
     offset = 0;
   function utf16(at: number) {
@@ -248,9 +258,84 @@ export function selectExcerpt(text: string, details: Detail[]) {
     start: utf16(s.start),
     end: utf16(s.end),
   }));
-  return { brief: renderRanges(text, ranges), ranges };
+  const reasons = [
+    ...new Set(
+      signals
+        .filter((s) =>
+          selected.some((r) => r.start <= s.start && r.end >= s.end),
+        )
+        .map((s) => s.reason),
+    ),
+  ];
+  return { brief: renderRanges(text, ranges), ranges, reasons };
 }
 
 export function renderRanges(text: string, ranges: Span[]) {
   return ranges.map((s) => text.slice(s.start, s.end).trim()).join(gap);
+}
+
+function compactRanges(chars: string[], spans: Span[], protectedSpans: Span[]) {
+  const covered = (start: number, end: number) =>
+    protectedSpans.some((p) => p.start < end && start < p.end);
+  const seen = new Set<string>();
+  const result: Span[] = [];
+  for (const span of spans) {
+    let { start, end } = span;
+    // If a partial line ends very near a newline, drop the incomplete tail.
+    const snippet = chars.slice(start, end);
+    const left = snippet.indexOf("\n"),
+      right = snippet.lastIndexOf("\n");
+    if (
+      start > 0 &&
+      chars[start - 1] !== "\n" &&
+      left > 0 &&
+      left < 28 &&
+      end - start - left > 72 &&
+      !covered(start, start + left)
+    )
+      start += left + 1;
+    if (
+      end < chars.length &&
+      chars[end] !== "\n" &&
+      right >= 0 &&
+      span.end - span.start - right < 28 &&
+      span.start + right - start > 72 &&
+      !covered(span.start + right + 1, end)
+    )
+      end = span.start + right + 1;
+    let keep = start,
+      line = start;
+    for (let j = start; j <= end; j++) {
+      if (chars[j] !== "\n") continue;
+      if (j - line >= 28 && (line === 0 || chars[line - 1] === "\n")) {
+        const key = chars.slice(line, j).join("").trim();
+        if (
+          seen.has(key) &&
+          key.length >= 28 &&
+          line > 0 &&
+          j + 1 < chars.length &&
+          !covered(line, j)
+        ) {
+          if (keep < line) result.push({ start: keep, end: line });
+          keep = j + 1;
+        }
+        seen.add(key);
+      }
+      line = j + 1;
+    }
+    // A window may end halfway through a line already kept in full.
+    if (
+      line < end &&
+      end < chars.length &&
+      (line === 0 || chars[line - 1] === "\n") &&
+      !covered(line, end)
+    ) {
+      const tail = chars.slice(line, line + 320);
+      const stop = tail.indexOf("\n");
+      if (stop >= 28 && seen.has(tail.slice(0, stop).join("").trim()))
+        end = line;
+    }
+    if (keep < end) result.push({ start: keep, end });
+  }
+  return result.filter((s) => chars.slice(s.start, s.end).join("").trim());
 }

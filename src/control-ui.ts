@@ -553,7 +553,15 @@ export default defineControlUiPlugin({
             const edit = el("textarea");
             edit.value = part.brief;
             edit.setAttribute("aria-label", "Excerpt for " + name);
+            const signals = el(
+              "small",
+              part.reasons?.length
+                ? "Kept in this excerpt · " + part.reasons.join(" · ")
+                : "",
+            );
+            signals.className = "cs-signals";
             edit.oninput = () => {
+              signals.hidden = true;
               part.brief = edit.value;
               part.ranges = undefined;
               update();
@@ -562,6 +570,8 @@ export default defineControlUiPlugin({
               part.mode = mode;
               row.dataset.mode = mode;
               edit.hidden = mode !== "shorten";
+              signals.hidden =
+                edit.hidden || !part.ranges || !part.reasons?.length;
               for (const b of Array.from(actions.children)) {
                 b.setAttribute(
                   "aria-pressed",
@@ -590,7 +600,7 @@ export default defineControlUiPlugin({
               actions.append(b);
             }
             choose(part.mode);
-            row.append(title, size, original, actions, edit);
+            row.append(title, size, original, actions, signals, edit);
             list.append(row);
           });
           workspace.hidden = tools.hidden = !parts.length;
@@ -766,7 +776,7 @@ export default defineControlUiPlugin({
       label: "Context Surgeon",
       page: { id: "review" },
       defaultVisible: true,
-      icon: "activity",
+      icon: "brain",
     });
     return () => {
       nav();

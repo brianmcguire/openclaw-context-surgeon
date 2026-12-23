@@ -9,6 +9,7 @@ export type Part = {
   brief: string;
   details: Detail[];
   ranges?: Span[];
+  reasons?: string[];
 };
 
 export function estimate(text: string) {
@@ -21,6 +22,7 @@ function estimateLength(length: number) {
 // Only display text blocks. Never stringify arbitrary tool, thinking or image payloads.
 export function readParts(messages: unknown[]): Part[] {
   const parts: Part[] = [];
+  let request = "";
   for (const message of messages) {
     if (!message || typeof message !== "object") continue;
     const { role, content } = message as Record<string, unknown>;
@@ -40,16 +42,25 @@ export function readParts(messages: unknown[]): Part[] {
     ).trim();
     if (!text) continue;
     const details = findDetails(text);
-    const { brief: excerpt, ranges } =
-      role === "assistant"
-        ? selectExcerpt(text, details)
-        : { brief: Array.from(text).slice(0, 200).join(""), ranges: undefined };
+    if (role === "user") request = text;
+    const {
+      brief: excerpt,
+      ranges,
+      reasons,
+    } = role === "assistant"
+      ? selectExcerpt(text, details, request)
+      : {
+          brief: Array.from(text).slice(0, 200).join(""),
+          ranges: undefined,
+          reasons: [],
+        };
     parts.push({
       role,
       text,
       mode: "keep",
       details,
       ranges,
+      reasons,
       brief:
         role === "user" && excerpt.length < text.length
           ? excerpt + "…"
