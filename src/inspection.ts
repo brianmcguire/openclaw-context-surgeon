@@ -2,6 +2,7 @@ import { automaticWithRecovery } from "./recovery.js";
 import {
   answerPair,
   diagnosis,
+  recoveryTrial,
   readerPrompt,
   assessments,
   answerReview,
@@ -52,7 +53,7 @@ export function inspection(
   go: (i: number) => void,
   checksChanged: () => void,
   recover: (check: Check) => void,
-  expandAnswer: (check: Check) => string,
+  applyAnswer: (check: Check, next: Part[], note: string) => void,
 ) {
   const panel = create("section");
   panel.className = "cs-inspect";
@@ -92,7 +93,7 @@ export function inspection(
   const preference = create("label");
   preference.append(
     automatic,
-    " Restore nearby context when only the original is correct",
+    " Test nearby context when only the original is correct",
   );
   const reviewLabel = create("label", "Which answers were correct? ");
   reviewLabel.append(verdict);
@@ -111,6 +112,175 @@ export function inspection(
     result,
     tally,
   );
+  const trialPanel = create("div");
+  trialPanel.className = "cs-trial";
+  trialPanel.hidden = true;
+  const retry = action("Try answer recovery", () =>
+    startTrial(checks[selected]),
+  );
+  retry.hidden = true;
+  reviewPanel.append(retry, trialPanel);
+
+  function closeTrial() {
+    trialPanel.hidden = true;
+    trialPanel.replaceChildren();
+    preference.hidden = reviewLabel.hidden = picker.hidden = false;
+    resetInput();
+  }
+  function startTrial(check: Check) {
+    if (!check || reviews.get(check) !== "Original only") return;
+    const previous = checks.filter((c) => reviews.get(c) === "Both correct");
+    const trial = recoveryTrial(parts, check, previous, autoTarget);
+    retry.hidden = true;
+    function finish(message: string) {
+      closeTrial();
+      result.textContent = message;
+      retry.hidden = reviews.get(check) !== "Original only";
+      verdict.focus();
+    }
+    function showTrial() {
+      const step = trial.current();
+      if (!step) {
+        const accepted = trial.accepted;
+        if (!accepted) {
+          const reason =
+            trial.plan.reason ||
+            "No safe change. " +
+              trial.misses +
+              " missed the target answer and " +
+              trial.losses +
+              " lost a previous answer.";
+          finish(reason + " Draft and ratings unchanged.");
+          return;
+        }
+        const prior = trial.tests.length - 1;
+        const discarded = trial.misses + trial.losses;
+        const note =
+          (prior
+            ? "Verified · 1 answer recovered · " +
+              prior +
+              " of " +
+              prior +
+              " previous " +
+              (prior === 1 ? "answer" : "answers") +
+              " preserved"
+            : "Target verified · No other passing answers were rated for this message") +
+          (discarded
+            ? " · " +
+              discarded +
+              (discarded === 1 ? " option discarded" : " options discarded")
+            : "") +
+          ".";
+        for (const c of trial.tests)
+          reviews.rate(c, answerPair(accepted.parts, c), "Both correct");
+        closeTrial();
+        applyAnswer(check, accepted.parts, note);
+        result.textContent = note;
+        verdict.focus();
+        return;
+      }
+      resetInput();
+      preference.hidden = reviewLabel.hidden = picker.hidden = true;
+      trialPanel.hidden = false;
+      const { candidate, position } = step;
+      const pair = answerPair(candidate.parts, step.check);
+      const phase = position
+        ? "Recheck a previous pass"
+        : "Test the missing answer";
+      const lead = create(
+        "strong",
+        phase + " · " + (position + 1) + " of " + trial.tests.length,
+      );
+      lead.tabIndex = -1;
+      const progress = create(
+        "small",
+        "Provisional · " +
+          (trial.plan.method === "unique"
+            ? "unique phrase"
+            : trial.plan.method) +
+          " · up to " +
+          candidate.radius +
+          " characters per side",
+      );
+      const meta = create("div");
+      meta.className = "cs-trial-cost";
+      meta.append(
+        create(
+          "b",
+          "Option " + step.attempt + " / " + trial.plan.options.length,
+        ),
+        create(
+          "span",
+          fmt(trial.plan.before) +
+            " → " +
+            fmt(candidate.after) +
+            " of " +
+            fmt(autoTarget) +
+            " tokens",
+        ),
+      );
+      const excerpt = create("details");
+      excerpt.append(
+        create("summary", "Review proposed excerpt"),
+        create("p", pair.draft),
+      );
+      const output = create("textarea");
+      output.readOnly = true;
+      output.hidden = true;
+      output.setAttribute("aria-label", "Proposed answer test input");
+      const note = create(
+        "small",
+        "Run the proposed prompt in a fresh chat or use the local Mac helper. Judge the answer against the original.",
+      );
+      function reveal(mac: boolean) {
+        output.value = mac ? JSON.stringify(pair) : readerPrompt(pair, "draft");
+        output.hidden = false;
+        note.textContent = mac
+          ? "Private input for the Mac helper only. Includes both versions."
+          : "Use a fresh chat with tools and memory off.";
+        output.focus();
+        output.select();
+      }
+      const inputs = create("div");
+      inputs.append(
+        action("Proposed prompt", () => reveal(false)),
+        action("Proposed Mac input", () => reveal(true)),
+      );
+      function record(pass: boolean) {
+        trial.rate(pass ? "pass" : "failed");
+        showTrial();
+      }
+      const actions = create("div");
+      actions.className = "cs-trial-actions";
+      actions.append(
+        action("Passed", () => record(true)),
+        action("Failed", () => record(false)),
+        action("Cancel repair", () =>
+          finish("Repair cancelled. Draft and ratings unchanged."),
+        ),
+      );
+      trialPanel.replaceChildren(
+        meta,
+        progress,
+        lead,
+        create("p", step.check.question),
+        create("small", "Expected · " + step.check.phrase),
+        excerpt,
+        inputs,
+        output,
+        note,
+        actions,
+      );
+      result.textContent = trial.losses
+        ? "Rolled back · A previous answer failed. Testing another passage."
+        : trial.misses
+          ? "The answer still failed. Trying a wider passage."
+          : "Pending review · The draft stays unchanged until all required answers pass.";
+      lead.focus();
+    }
+    showTrial();
+  }
+
   const resetInput = () => {
     field.value = "";
     field.hidden = true;
@@ -119,7 +289,13 @@ export function inspection(
       b.setAttribute("aria-pressed", "false");
   };
   reviewPanel.ontoggle = () => {
-    if (!reviewPanel.open) resetInput();
+    if (!reviewPanel.open) {
+      resetInput();
+      for (const t of trialPanel.querySelectorAll("textarea")) {
+        t.value = "";
+        t.hidden = true;
+      }
+    }
   };
   function refreshRatings() {
     const r = reviews.summary(parts, checks);
@@ -156,7 +332,7 @@ export function inspection(
           }[label];
   }
   function selectAnswer(check: Check) {
-    resetInput();
+    closeTrial();
     active.textContent =
       "Message " + (check.index + 1) + " · " + check.question;
     const pair = answerPair(parts, check);
@@ -193,15 +369,13 @@ export function inspection(
     refreshRatings();
     verdict.value = reviews.get(check);
     explain(check);
+    retry.hidden = verdict.value !== "Original only";
     verdict.onchange = () => {
       reviews.rate(check, pair, verdict.value as Verdict);
       refreshRatings();
       explain(check);
-      if (verdict.value === "Original only" && automatic.checked) {
-        const prior = result.textContent;
-        const note = expandAnswer(check);
-        result.textContent = prior + " " + note;
-      }
+      retry.hidden = verdict.value !== "Original only";
+      if (!retry.hidden && automatic.checked) startTrial(check);
     };
   }
   const form = create("form");
@@ -278,6 +452,7 @@ export function inspection(
         index,
         question: quiz.question.trim(),
         phrase: quiz.answer,
+        focus,
       });
       selected = checks.length - 1;
       column = 2;
@@ -341,7 +516,8 @@ export function inspection(
     segment = 0;
   function clearReview() {
     reviews.clear();
-    resetInput();
+    closeTrial();
+    retry.hidden = true;
     picker.replaceChildren();
     reviewPanel.open = false;
     verdict.onchange = null;

@@ -663,3 +663,35 @@
 .cs-generate select { max-width: 100%; margin: 4px 6px 4px 0; }
 .cs-generate textarea { min-height: 5rem; }
 .cs-answer label input[type="checkbox"] { padding: 0; flex: none; }
+.cs-answer .cs-trial {
+  display: grid;
+  gap: 9px;
+  border-top: 1px solid var(--cs-edge);
+  padding-top: 12px;
+  margin-top: 10px;
+}
+.cs-trial > * { min-width: 0; }
+.cs-trial .cs-trial-cost, .cs-trial-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cs-trial .cs-trial-cost {
+  justify-content: space-between;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cs-action);
+}
+.cs-answer .cs-trial p { margin: 0; }
+.cs-trial strong { font-size: 15px; }
+.cs-trial-actions button:first-child {
+  background: var(--cs-selected);
+  color: var(--cs-on-selected);
+}
+.cs-trial details p {
+  white-space: pre-wrap;
+  max-height: 12rem;
+  overflow: auto;
+  padding: 8px 0;
+}

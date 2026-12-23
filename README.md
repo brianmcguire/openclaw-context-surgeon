@@ -22,23 +22,23 @@ Open **Pages → Context Surgeon**. Look for the brain icon. The fictional Night
 
 **1. Inspect the original in Pop.** The handoff uses an estimated 506 of 512 tokens. Select **Assistant** on the heatmap to find the long stock report. The budget preview estimates 195 tokens after shortening and suggests 256, the smallest preset that fits. Leave the target at 512 for this walkthrough. All five checked phrases are present. The Auto column predicts that shortening will keep the final box count.
 
-![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.10.0/docs/dashboard-pop.png)
+![White Context Surgeon dashboard with 506 tokens and five of five phrases retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.11.0/docs/dashboard-pop.png)
 
 **2. Choose Shorten older replies.** The estimated handoff drops to 195 tokens. All five checks still pass. Select the Draft cell for “Was the final box counted?” to see that the excerpt kept `Box 32 · A3` at the end. Here the same dashboard is shown in Ink.
 
-![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.10.0/docs/dashboard-ink.png)
+![Dark dashboard with 195 estimated tokens and the final stock count retained](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.11.0/docs/dashboard-ink.png)
 
 **3. Review possible omissions.** Even with a perfect score, some inventory lines are missing. Expand **Message 2** to see the original wording, including the omitted box counts. For this example, leave the report shortened for the next step.
 
 **4. Try a check that fails.** Enter “Was box eight included?” and the exact phrase `Box 8 · A3`, then choose **Add check**. Select the failed Draft cell. The warning for Box 8 moves to the top of Message 2 and becomes **Critical**.
 
-![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.10.0/docs/omissions.png)
+![Ink review panel showing a critical failed check for Box 8, quantity warnings and the Restore passage action](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.11.0/docs/omissions.png)
 
 **5. Recover Box 8.** Choose **Recover to target**, then open **Review restored passages**. The full stock line returns in its original position. The handoff grows from 195 to 209 estimated tokens and all six Draft checks pass. Auto still passes five. The rest of the stock report stays shortened. Choose **Undo recovery** to return to the 195-token draft. You can still choose **Restore passage** for a single warning or **Restore & pin** for the whole report.
 
-![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.10.0/docs/recovery.png)
+![Restoring Box 8 uses 14 additional estimated tokens. Auto stays at five checks and Draft passes six.](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.11.0/docs/recovery.png)
 
-The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.10.0/docs/dashboard-night.png).
+The dashboard follows the host theme on opening. Switch between **Pop**, **Mono**, **Night** and **Ink** without losing edits or changing the score. [View the Night palette](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.11.0/docs/dashboard-night.png).
 
 ## Install
 
@@ -53,7 +53,7 @@ This accepts a native Control UI module that shares your authenticated Gateway a
 For a local installation, download the matching archive from [GitHub releases](https://github.com/brianmcguire/openclaw-context-surgeon/releases) or build it with the [development steps](#development). The local archive confirmation flag can replace an existing installation.
 
 ```sh
-openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.10.0.tgz --force --accept-capabilities
+openclaw plugins install ./brianmcguire-openclaw-context-surgeon-0.11.0.tgz --force --accept-capabilities
 ```
 
 ## Use your own session
@@ -157,22 +157,39 @@ A phrase can survive while the explanation around it disappears. Consider the wo
 1. Choose the suggested budget and **Shorten older replies**. Select a check in the retention table or add your own question and exact phrase. Keep the answer out of the question.
 2. Open **Test answer quality**. Use **Original prompt** in a fresh chat with tools and memory off. Give **Draft prompt** to the same model in a different fresh chat. Keep private text on an approved device. You can also use the local Mac reader below.
 3. Check each answer against the full source. Accept equivalent wording if all values, decisions and restrictions are correct. Choose which answers passed. Leave the question unrated if the model was unavailable.
-4. For a failed draft, check the diagnosis below. After a repair, run the draft prompt again. Rate the new pair only after seeing the new answer.
+4. For a failed draft, check the diagnosis below. Review the proposed change and retest the affected answers before keeping it.
 
 | Diagnosis | Meaning | What to do |
 | --- | --- | --- |
 | Preserved | Both answers passed. | Keep the draft if the other details are sound. |
-| Missing context | Only the original passed and the phrase is absent from the draft. | Inspect the restored passage and retest. |
+| Missing context | Only the original passed and the phrase is absent from the draft. | Inspect the proposed passage and retest. |
 | Incorrect answer | Only the original passed, although the draft contains the phrase. | Check surrounding conditions and retest. |
 | Inconclusive | The original failed, even if the draft passed. | Verify the source or rewrite the question. |
 
 **Answer retention** counts pairs where both answers pass, divided by the number of rated questions the original answered correctly. Inconclusive and unrated checks stay outside that denominator. No score appears until at least one original passes. These results cover individual messages. They cannot establish recall across a full conversation.
 
-**Answer recovery** starts when you select **Original only** with automatic restoration enabled. It expands the excerpt around a unique source phrase, even when the phrase survived. Only older, automatically shortened assistant replies qualify. The entire formatted draft must still fit the selected target. User text, pins, cuts, manual edits and the latest reply stay untouched. If space is tight, raise the target and rate the pair again. If a phrase repeats in that message, use a longer quote.
+#### Recover an answer without losing another
 
-The repair affects Draft. Auto stays fixed at the selected target. **Undo recovery** reverses the latest repair before another edit. A changed excerpt clears its previous ratings, so adding text never earns credit by itself. Uncheck automatic restoration to diagnose a failure without changing the draft.
+When you choose **Original only**, the dashboard proposes a repair. The current draft stays available while you test it. The plugin makes no model calls. You rate the answers in the dashboard, or you can use the separate local benchmark below to automate comparisons.
 
-![Ink dashboard showing a missing phrase and a request to retest after automatic recovery](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.10.0/docs/answer-check.png)
+1. **Rate the other questions first.** Mark any correct pairs as **Both correct**. Recovery will recheck every previously passing question on the affected message, including answers recovered in earlier trials. Unrated questions receive no protection.
+2. **Review the proposed excerpt.** Start with the smallest change that adds text. The estimate includes headings and gaps for the entire draft. Recovery tries up to 32, 80, 160, 320 or 640 Unicode characters on each side of the answer and skips duplicate excerpts and options over budget.
+3. **Test the missing answer.** Use **Proposed prompt** in a fresh chat or **Proposed Mac input** with the helper below. Compare the response against the source. Mark it **Passed** or **Failed**. If the reader is unavailable, choose **Cancel repair**.
+4. **Recheck previous passes.** Test each proposed answer the same way. If a previous answer fails, the dashboard discards that proposal and tries the next size from the unchanged draft. A tie in the overall score still counts as a regression if one correct answer disappears.
+5. **Verify the result.** A successful trial updates Draft and its retested ratings. **Undo recovery** reverses the latest change before another edit or target change. Auto stays fixed at the selected target. Changing the message, budget or selected check cancels a pending trial.
+
+| Indicator | What you know |
+| --- | --- |
+| **Provisional** | The proposal fits. It still needs an answer test. |
+| **Rolled back** | An earlier correct answer failed. The original draft and its ratings remain in place. |
+| **Target verified** | The intended answer passed. There were no other previously passing ratings on this message. |
+| **Verified** | The intended answer and every previously passing answer on this message passed the retest. |
+
+Only automatic excerpts of older assistant messages qualify. User messages, pins, cuts, manual edits and the latest reply stay untouched. If you want to record a failure without starting a trial, clear **Test nearby context** and use **Try answer recovery** later.
+
+**When the phrase repeats**, a generated check first looks in the passage you selected. If needed, recovery compares words in the question with the surrounding sentences. It skips ambiguous matches. Choose a more specific source passage or a longer quote if the evidence is unclear.
+
+![Ink dashboard showing a rolled-back proposal, the cost of the next option and the two required retests](https://raw.githubusercontent.com/brianmcguire/openclaw-context-surgeon/v0.11.0/docs/answer-check.png)
 
 #### Optional local Mac reader
 
@@ -211,7 +228,18 @@ CS_READER="$reader_dir/answer-check" node tools/run-benchmark.mjs < /path/to/loc
 
 The runner uses the suggested target for each session. It samples up to 20 windows from shortened messages of at most 7,800 UTF-16 units, aiming for 12 distinct validated questions per session. Six sessions can yield 72 scored questions. The Mac model generates questions, answers from isolated passages and grades non-exact responses in separate sessions. Treat that grading as an estimate.
 
-Each output row contains counts and token estimates. `firstPass` is the number correct on the automatic draft. `expanded` counts attempted repairs that fit, and `recovered` counts fresh successful answers after those repairs. Divide `firstPass + recovered` by `valid` to see performance with targeted recovery. Each repair starts from the same draft, so the test does not guarantee that every repair will fit together. The runner reports invalid, inconclusive, duplicate and unavailable cases separately.
+The runner collects all valid questions before making a repair. It tests each proposal against the target and the earlier correct answers for that message. It keeps the first passing option and carries it forward in one shared draft. After all repairs, it checks every question on changed messages again. A failed final audit is visible in the report.
+
+Each session produces one row of counts and estimates, without the messages or model answers.
+
+| Field | Interpretation |
+| --- | --- |
+| `firstPass`, `correct`, `valid` | Compare `firstPass / valid` with `correct / valid` for answer retention before and after all repairs. A session without valid questions has no score. |
+| `recovered`, `lost` | Previously missed answers now correct, and previous successes now missing in the final audit. |
+| `attempts`, `rejected`, `regressions`, `accepted` | Options tried, discarded for a failed target, rolled back for a failed previous answer and accepted. Several options may be tried for one question. |
+| `resolved`, `ambiguous`, `repeatWins` | Repeated phrases located, ties skipped and previously missed repeated phrases answered correctly at the end. Locating an occurrence alone earns no credit. |
+| `delta`, `draft`, `target` | Added tokens, initial draft size and budget. The final estimate is `draft + delta`. |
+| `invalid`, `inconclusive`, `duplicates`, `unavailable`, `retestErrors` | Excluded source probes and reader failures during retesting. Review errors before trusting a score. |
 
 ## Troubleshooting and privacy
 

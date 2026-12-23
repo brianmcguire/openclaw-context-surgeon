@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { readParts, content, handoff, estimate } from "../dist/plan.js";
 import { automaticWithRecovery, suggestTarget } from "../dist/recovery.js";
-import { recoverAnswer, diagnosis } from "../dist/answer.js";
+import { recoveryTrial, diagnosis } from "../dist/answer.js";
 
 export function windows(parts) {
   const indices = parts
@@ -55,6 +55,7 @@ export function benchmark(
     throw Error("Baseline changed");
   const seen = new Set(),
     windowsSeen = new Set();
+  const trials = [];
   const report = {
     target,
     original: estimate(handoff(source)),
@@ -110,6 +111,7 @@ export function benchmark(
     }
     seen.add(key);
     report.valid++;
+    trials.push({ i, quiz, status, draft, original, focus });
     if (status === "pass") {
       report.firstPass++;
       continue;
@@ -120,27 +122,129 @@ export function benchmark(
     )
       report.missing++;
     else report.incorrect++;
-    // Each intervention starts from the same unmodified Auto draft.
-    const repair = recoverAnswer(
-      parts,
-      { index: i, question: quiz.question, phrase: quiz.answer },
-      "Original only",
-      target,
-    );
-    if (!repair.changed) continue;
-    report.expanded++;
-    report.delta += repair.after - repair.before;
+  }
+  const run = protectedRecovery(parts, trials, target, reader);
+  Object.assign(report, run.stats);
+  return report;
+}
+
+export function protectedRecovery(parts, trials, target, reader = localReader) {
+  const stats = {
+    expanded: 0,
+    recovered: 0,
+    retestErrors: 0,
+    delta: 0,
+    repeated: 0,
+    resolved: 0,
+    ambiguous: 0,
+    repeatWins: 0,
+    blocked: 0,
+    attempts: 0,
+    rejected: 0,
+    regressions: 0,
+    accepted: 0,
+    protectedChecks: 0,
+    rechecked: 0,
+    correct: 0,
+    lost: 0,
+    missingFixed: 0,
+    presentFixed: 0,
+    small: 0,
+    medium: 0,
+    large: 0,
+    extraLarge: 0,
+    widest: 0,
+  };
+  const eligible = new Set(trials.filter((t) => t.status === "pass"));
+  let merged = parts;
+  const toCheck = (t) => ({
+    index: t.i,
+    question: t.quiz.question,
+    phrase: t.quiz.answer,
+    focus: t.focus,
+  });
+  function retry(t, draft) {
     try {
       const res = reader("--retest", {
-        original,
-        quiz,
-        draft: content(repair.parts[i]),
+        original: t.original,
+        quiz: t.quiz,
+        draft,
       });
-      if (res.status === "pass") report.recovered++;
-      else if (res.status !== "failed") report.retestErrors++;
-    } catch {
-      report.retestErrors++;
+      if (res.status === "pass" || res.status === "failed") return res.status;
+    } catch {}
+    stats.retestErrors++;
+    return "unavailable";
+  }
+  for (const t of trials) {
+    if (eligible.has(t)) continue;
+    const check = toCheck(t);
+    const guards = [...eligible].filter((g) => g.i === t.i);
+    const run = recoveryTrial(merged, check, guards.map(toCheck), target);
+    const repeated =
+      t.original.indexOf(check.phrase) !== t.original.lastIndexOf(check.phrase);
+    if (repeated) {
+      stats.repeated++;
+      if (run.plan.method === "ambiguous") stats.ambiguous++;
+      else stats.resolved++;
+    }
+    if (!run.current()) {
+      stats.blocked++;
+      continue;
+    }
+    stats.expanded++;
+    for (let stage; (stage = run.current());) {
+      if (!stage.position) stats.attempts++;
+      else stats.protectedChecks++;
+      const test = stage.position ? guards[stage.position - 1] : t;
+      run.rate(retry(test, content(stage.candidate.parts[t.i])));
+    }
+    stats.rejected += run.misses;
+    stats.regressions += run.losses;
+    if (!run.accepted) continue;
+    merged = run.accepted.parts;
+    stats.accepted++;
+    stats[
+      {
+        32: "small",
+        80: "medium",
+        160: "large",
+        320: "extraLarge",
+        640: "widest",
+      }[run.accepted.radius]
+    ]++;
+    eligible.add(t);
+    // Another pending question may already be fixed. Preserve it too.
+    for (const other of trials) {
+      if (
+        other.i === t.i &&
+        !eligible.has(other) &&
+        retry(other, content(merged[t.i])) === "pass"
+      )
+        eligible.add(other);
     }
   }
-  return report;
+  stats.delta = estimate(handoff(merged)) - estimate(handoff(parts));
+  for (const t of trials) {
+    const final = content(merged[t.i]);
+    let outcome = t.status;
+    if (final !== t.draft) {
+      stats.rechecked++;
+      outcome = retry(t, final);
+    }
+    if (outcome === "pass") {
+      stats.correct++;
+      if (t.status === "failed") {
+        stats.recovered++;
+        stats[
+          t.draft.includes(t.quiz.answer) ? "presentFixed" : "missingFixed"
+        ]++;
+        if (
+          t.original.indexOf(t.quiz.answer) !==
+          t.original.lastIndexOf(t.quiz.answer)
+        )
+          stats.repeatWins++;
+      }
+    } else if (t.status === "pass") stats.lost++;
+  }
+  return { parts: merged, stats };
 }

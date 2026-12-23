@@ -147,7 +147,12 @@ export function automaticBaseline(snapshot: Part[]) {
 
 // Checks are intentionally scoped to their original message. A coincidental
 // match in another reply or in a generated handoff header cannot pass a test.
-export type Check = { question: string; phrase: string; index: number };
+export type Check = {
+  question: string;
+  phrase: string;
+  index: number;
+  focus?: string;
+};
 export function retention(parts: Part[], checks: Check[]) {
   return checks.map(({ index, phrase, question }) => {
     const part = parts[index];

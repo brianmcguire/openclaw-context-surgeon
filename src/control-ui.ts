@@ -1,4 +1,3 @@
-import { recoverAnswer } from "./answer.js";
 import { recover, suggestTarget, targets } from "./recovery.js";
 import { defineControlUiPlugin } from "openclaw/plugin-sdk/control-ui";
 import {
@@ -135,31 +134,23 @@ export default defineControlUiPlugin({
             ]).find((w) => w.kinds.includes("Failed check"));
             if (item) recoverItem(item);
           },
-          (check) => {
-            const result = recoverAnswer(
-              parts,
-              check,
-              "Original only",
-              Number(budget.value),
-            );
-            if (result.changed) {
-              const snapshot = parts.map((p) => ({ ...p }));
-              parts = result.parts;
-              render();
-              beforeRecovery = snapshot;
-              recovery.hidden = undo.hidden = false;
-              restoredList.hidden = true;
-              summary.textContent =
-                "Answer recovery · Message " +
-                (check.index + 1) +
-                " · " +
-                number(result.before) +
-                " → " +
-                number(result.after) +
-                " est. tokens";
-              explanation.textContent = result.reason;
-            }
-            return result.reason;
+          (check, next, note) => {
+            const snapshot = parts.map((p) => ({ ...p }));
+            const before = review(parts).after;
+            parts = next;
+            render();
+            beforeRecovery = snapshot;
+            recovery.hidden = undo.hidden = false;
+            restoredList.hidden = true;
+            summary.textContent =
+              "Answer recovery · Message " +
+              (check.index + 1) +
+              " · " +
+              number(before) +
+              " → " +
+              number(review(parts).after) +
+              " est. tokens";
+            explanation.textContent = note;
           },
         );
         const total = el("strong");

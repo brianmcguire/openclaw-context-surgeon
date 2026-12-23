@@ -2,13 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   diagnosis,
-  recoverAnswer,
+  answerOptions,
+  recoveryTrial,
+  locateEvidence,
   answerPair,
   answerReview,
 } from "../dist/answer.js";
 import { readParts, estimate, handoff } from "../dist/plan.js";
 import { renderRanges } from "../dist/excerpt.js";
-import { benchmark, windows } from "../tools/benchmark.mjs";
+import { benchmark, windows, protectedRecovery } from "../tools/benchmark.mjs";
 const check = { index: 0, phrase: "copper lane", question: "Which route?" };
 const text =
   "Start here. " +
@@ -46,7 +48,7 @@ test("only baseline-passing questions can indicate a loss", () => {
     "Unrated",
   ]) {
     const ps = parts();
-    assert.equal(recoverAnswer(ps, check, outcome, 1024).parts, ps);
+    assert.equal(answerOptions(ps, check, outcome, 1024).options.length, 0);
     if (outcome === "Neither correct" || outcome === "Draft only")
       assert.equal(diagnosis(outcome, true), "Inconclusive");
   }
@@ -60,8 +62,8 @@ for (const kept of [true, false])
         r = answerReview(),
         copy = structuredClone(ps);
       r.rate(check, answerPair(ps, check), "Original only");
-      const repair = recoverAnswer(ps, check, "Original only", 1024);
-      assert.ok(repair.changed);
+      const [repair] = answerOptions(ps, check, "Original only", 1024).options;
+      assert.ok(repair);
       assert.ok(
         repair.parts[0].brief.includes("Take copper lane after the rain."),
       );
@@ -77,11 +79,11 @@ test("budget includes headings and never expands an over-budget handoff", () => 
     n = estimate(handoff(ps));
   for (const target of [n - 1, n, 0, NaN, Infinity])
     assert.equal(
-      recoverAnswer(ps, check, "Original only", target).changed,
-      false,
+      answerOptions(ps, check, "Original only", target).options.length,
+      0,
     );
-  const compact = recoverAnswer(ps, check, "Original only", n + 44);
-  assert.ok(compact.changed && compact.after <= n + 44);
+  const { options } = answerOptions(ps, check, "Original only", n + 44);
+  assert.ok(options.length && options.every((c) => c.after <= n + 44));
 });
 test("respect pins, edits, cuts, last replies, user text and ambiguous matches", () => {
   for (const mutate of [
@@ -93,17 +95,21 @@ test("respect pins, edits, cuts, last replies, user text and ambiguous matches",
   ]) {
     const ps = parts();
     mutate(ps[0]);
-    assert.equal(recoverAnswer(ps, check, "Original only", 1024).parts, ps);
+    assert.equal(
+      answerOptions(ps, check, "Original only", 1024).options.length,
+      0,
+    );
   }
   assert.equal(
-    recoverAnswer(parts().slice(0, 1), check, "Original only", 1024).changed,
-    false,
+    answerOptions(parts().slice(0, 1), check, "Original only", 1024).options
+      .length,
+    0,
   );
   for (const phrase of ["💡", "none", "  "])
     assert.equal(
-      recoverAnswer(parts(), { ...check, phrase }, "Original only", 1024)
-        .changed,
-      false,
+      answerOptions(parts(), { ...check, phrase }, "Original only", 1024)
+        .options.length,
+      0,
     );
 });
 const messages = [
@@ -170,10 +176,143 @@ test("a changed draft alone cannot count as a successful answer", () => {
       return { status };
     };
     const r = benchmark(messages, { initial, reader, goal: 1 });
-    assert.equal(calls, 1);
+    assert.equal(calls, r.attempts + r.rechecked);
+    assert.equal(r.accepted, Number(status === "pass"));
     assert.equal(r.expanded, 1);
     assert.equal(r.firstPass, 0);
     assert.equal(r.recovered, Number(status === "pass"));
     assert.equal(r.retestErrors, Number(status === "error"));
   }
+});
+
+test("repeated evidence uses its source window or a decisive question match and refuses ties", () => {
+  const text =
+    "First gate · copper lane for freight.\nSecond gate · copper lane for express buses.";
+  assert.equal(locateEvidence(text, check), undefined);
+  assert.equal(
+    locateEvidence(text, { ...check, focus: text.split("\n")[1] }).start,
+    text.lastIndexOf(check.phrase),
+  );
+  assert.equal(
+    locateEvidence(text, {
+      ...check,
+      question: "Which route for express buses?",
+    }).start,
+    text.lastIndexOf(check.phrase),
+  );
+  assert.equal(
+    locateEvidence(text, { ...check, question: "Which gate?" }),
+    undefined,
+  );
+  assert.equal(
+    locateEvidence(text, { ...check, focus: "invented copper lane" }),
+    undefined,
+  );
+  assert.equal(
+    locateEvidence(text, {
+      ...check,
+      question: "Which freight route?",
+      focus: text.split("\n")[0],
+    }).start,
+    text.indexOf(check.phrase),
+  );
+});
+const guard = {
+  index: 0,
+  question: "How does it start?",
+  phrase: "Start here.",
+};
+test("a regression discards the trial and retries from the unmodified draft", () => {
+  const input = parts(),
+    original = structuredClone(input);
+  const run = recoveryTrial(
+    input,
+    check,
+    [guard, guard, { ...guard, index: 2 }],
+    1024,
+  );
+  assert.equal(run.tests.length, 2);
+  assert.equal(run.current().candidate.radius, 32);
+  run.rate("pass");
+  assert.equal(run.current().check, guard);
+  assert.equal(run.accepted, undefined);
+  run.rate("failed");
+  assert.equal(run.losses, 1);
+  assert.equal(run.current().check, check);
+  assert.equal(run.current().candidate.radius, 80);
+  run.rate("pass");
+  run.rate("pass");
+  assert.equal(run.accepted.radius, 80);
+  assert.equal(run.current(), undefined);
+  assert.deepEqual(input, original);
+});
+test("a wider retry requires a fresh target pass and every prior success", () => {
+  const input = parts();
+  const run = recoveryTrial(
+    input,
+    check,
+    [guard, { ...guard, phrase: "End here." }],
+    1024,
+  );
+  run.rate("failed");
+  assert.equal(run.misses, 1);
+  run.rate("pass");
+  run.rate("pass");
+  assert.equal(run.accepted, undefined);
+  run.rate("unavailable");
+  assert.equal(run.accepted, undefined);
+  assert.equal(run.current(), undefined);
+  assert.equal(run.errors, 1);
+});
+test("every losing repair rolls back, even when the number correct would stay constant", () => {
+  const input = parts(),
+    before = handoff(input);
+  const run = recoveryTrial(input, check, [guard], 1024);
+  while (run.current()) run.rate(run.current().position ? "failed" : "pass");
+  assert.equal(run.losses, run.plan.options.length);
+  assert.ok(run.losses >= 2);
+  assert.equal(run.accepted, undefined);
+  assert.equal(handoff(input), before);
+});
+test("CLI guards all prior answers, including ones sampled after the miss", () => {
+  const input = parts();
+  const trials = [check, guard].map(({ question, phrase }, n) => ({
+    i: 0,
+    quiz: { question, answer: phrase },
+    original: text,
+    draft: input[0].brief,
+    status: n ? "pass" : "failed",
+  }));
+  const reader = (_, p) => ({
+    status: p.quiz.question === guard.question ? "failed" : "pass",
+  });
+  const { parts: result, stats } = protectedRecovery(
+    input,
+    trials,
+    1024,
+    reader,
+  );
+  assert.equal(stats.accepted, 0);
+  assert.ok(stats.regressions > 0);
+  assert.equal(stats.correct, 1);
+  assert.equal(stats.lost, 0);
+  assert.equal(stats.delta, 0);
+  assert.equal(result, input);
+});
+test("the final audit uses one combined draft and reports any inconsistent model answer", () => {
+  const input = parts(),
+    trials = [check, guard].map(({ question, phrase }, n) => ({
+      i: 0,
+      quiz: { question, answer: phrase },
+      original: text,
+      draft: input[0].brief,
+      status: n ? "pass" : "failed",
+    }));
+  let count = 0;
+  const { stats } = protectedRecovery(input, trials, 1024, () => ({
+    status: ++count === 4 ? "failed" : "pass",
+  }));
+  assert.equal(stats.rechecked, 2);
+  assert.equal(stats.lost, 1);
+  assert.equal(stats.correct, 1);
 });
