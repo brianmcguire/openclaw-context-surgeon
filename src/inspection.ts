@@ -1,6 +1,7 @@
 import { automaticWithRecovery } from "./recovery.js";
 import {
   answerPair,
+  diagnosis,
   readerPrompt,
   assessments,
   answerReview,
@@ -51,6 +52,7 @@ export function inspection(
   go: (i: number) => void,
   checksChanged: () => void,
   recover: (check: Check) => void,
+  expandAnswer: (check: Check) => string,
 ) {
   const panel = create("section");
   panel.className = "cs-inspect";
@@ -81,6 +83,17 @@ export function inspection(
   const verdict = create("select");
   verdict.setAttribute("aria-label", "Which answers were correct?");
   for (const label of assessments) verdict.append(new Option(label, label));
+  const result = create("p");
+  result.className = "cs-diagnosis";
+  result.setAttribute("role", "status");
+  const automatic = create("input");
+  automatic.type = "checkbox";
+  automatic.checked = true;
+  const preference = create("label");
+  preference.append(
+    automatic,
+    " Restore nearby context when only the original is correct",
+  );
   const reviewLabel = create("label", "Which answers were correct? ");
   reviewLabel.append(verdict);
   reviewPanel.append(
@@ -93,7 +106,9 @@ export function inspection(
     picker,
     help,
     field,
+    preference,
     reviewLabel,
+    result,
     tally,
   );
   const resetInput = () => {
@@ -108,22 +123,37 @@ export function inspection(
   };
   function refreshRatings() {
     const r = reviews.summary(parts, checks);
+    const inconclusive = r.rated - r.original;
     tally.textContent = r.rated
-      ? "Your review · " +
-        r.rated +
-        " rated · Original " +
-        r.original +
-        "/" +
-        r.rated +
-        " · Draft " +
-        r.draft +
-        "/" +
-        r.rated +
-        " · Both " +
-        r.both +
-        "/" +
-        r.rated
-      : "Rate the answers against the source. Equivalent wording counts. Unrated questions have no score.";
+      ? "Answer retention · " +
+        (r.original
+          ? r.both + "/" + r.original + " preserved"
+          : "No validated questions") +
+        " · " +
+        inconclusive +
+        " inconclusive · " +
+        (checks.length - r.rated) +
+        " unrated"
+      : "Rate the original first. Only questions it answers correctly count toward answer retention.";
+  }
+  function explain(check: Check) {
+    const verdict = reviews.get(check);
+    const label = diagnosis(
+      verdict,
+      content(parts[check.index]).includes(check.phrase),
+    );
+    result.textContent =
+      label === "Unrated"
+        ? ""
+        : label +
+          " · " +
+          {
+            Preserved: "Both answers passed.",
+            Inconclusive:
+              "The original failed. Refine the question or verify the source.",
+            "Missing context": "The draft lost the expected phrase.",
+            "Incorrect answer": "The phrase survived but the answer failed.",
+          }[label];
   }
   function selectAnswer(check: Check) {
     resetInput();
@@ -162,9 +192,16 @@ export function inspection(
     );
     refreshRatings();
     verdict.value = reviews.get(check);
+    explain(check);
     verdict.onchange = () => {
       reviews.rate(check, pair, verdict.value as Verdict);
       refreshRatings();
+      explain(check);
+      if (verdict.value === "Original only" && automatic.checked) {
+        const prior = result.textContent;
+        const note = expandAnswer(check);
+        result.textContent = prior + " " + note;
+      }
     };
   }
   const form = create("form");
@@ -181,12 +218,110 @@ export function inspection(
   const feedback = create("small");
   feedback.setAttribute("role", "status");
   form.append(question, phrase, add);
+  const generator = create("details");
+  generator.className = "cs-generate";
+  const message = create("select");
+  message.setAttribute("aria-label", "Question source");
+  const position = create("select");
+  position.setAttribute("aria-label", "Source position");
+  for (const name of ["Opening", "Middle", "End"])
+    position.append(new Option(name, name));
+  const payload = create("textarea");
+  payload.readOnly = true;
+  payload.setAttribute("aria-label", "Local question input");
+  const response = create("textarea");
+  response.placeholder = "Paste validated JSON from the Mac helper";
+  response.setAttribute("aria-label", "Validated question JSON");
+  const notice = create("small");
+  notice.setAttribute("role", "status");
+  function clearGeneration() {
+    payload.value = response.value = notice.textContent = "";
+    payload.hidden = response.hidden = importQuiz.hidden = true;
+  }
+  const prepare = action("Prepare Mac input", () => {
+    clearGeneration();
+    const original = parts[message.selectedIndex]?.text;
+    if (!original) return;
+    const chars = Array.from(original);
+    const offset = Math.floor(
+      (Math.max(0, chars.length - 480) * position.selectedIndex) / 2,
+    );
+    const focus = chars.slice(offset, offset + 480).join("");
+    payload.value = JSON.stringify({ original, draft: "", focus });
+    payload.hidden = response.hidden = importQuiz.hidden = false;
+    payload.focus();
+    payload.select();
+  });
+  const importQuiz = action("Add generated check", () => {
+    try {
+      const { quiz, status } = JSON.parse(response.value);
+      const index = message.selectedIndex;
+      const { focus } = JSON.parse(payload.value);
+      if (
+        status !== "validated" ||
+        typeof quiz?.question !== "string" ||
+        typeof quiz?.answer !== "string" ||
+        !quiz.question.trim() ||
+        quiz.question.length > 120 ||
+        !quiz.answer.trim() ||
+        quiz.answer.length > 300 ||
+        !focus.includes(quiz.answer) ||
+        quiz.question.toLowerCase().includes(quiz.answer.toLowerCase()) ||
+        !parts[index]?.text.includes(quiz.answer)
+      )
+        throw Error();
+      if (checks.some((c) => c.index === index && c.phrase === quiz.answer)) {
+        notice.textContent = "That phrase is already checked.";
+        return;
+      }
+      checks.push({
+        index,
+        question: quiz.question.trim(),
+        phrase: quiz.answer,
+      });
+      selected = checks.length - 1;
+      column = 2;
+      clearGeneration();
+      generator.open = false;
+      feedback.textContent =
+        "Question added for message " +
+        (index + 1) +
+        ". Compare both answers before rating.";
+      test();
+      checksChanged();
+      reviewPanel.open = true;
+      title.focus();
+    } catch {
+      notice.textContent =
+        "Use validated JSON for the selected passage. If the source failed, try a different position.";
+    }
+  });
+  message.onchange = position.onchange = clearGeneration;
+  generator.ontoggle = () => {
+    if (!generator.open) clearGeneration();
+  };
+  generator.append(
+    create("summary", "Generate a question on Mac"),
+    create(
+      "small",
+      "Choose a message and passage. The input includes the entire original message. Review it before copying. Run the local AnswerCheck helper with --generate, then paste its result here.",
+    ),
+    message,
+    position,
+    prepare,
+    payload,
+    response,
+    importQuiz,
+    notice,
+  );
+  clearGeneration();
   tests.append(
     create("h2", "Memory retention"),
     score,
     results,
     detail,
     form,
+    generator,
     feedback,
     reviewPanel,
     create(
@@ -210,7 +345,7 @@ export function inspection(
     picker.replaceChildren();
     reviewPanel.open = false;
     verdict.onchange = null;
-    active.textContent = tally.textContent = "";
+    active.textContent = tally.textContent = result.textContent = "";
     verdict.value = "Unrated";
   }
   function test() {
@@ -487,6 +622,19 @@ export function inspection(
       clearReview();
       checks = example ? exampleChecks.map((c) => ({ ...c })) : [];
       parts = input;
+      clearGeneration();
+      generator.open = false;
+      message.replaceChildren(
+        ...parts.map(
+          (p, i) =>
+            new Option("Message " + (i + 1) + " · " + p.role, String(i)),
+        ),
+      );
+      message.selectedIndex = Math.max(
+        0,
+        parts.findIndex((p) => p.role === "assistant"),
+      );
+      position.selectedIndex = 1;
       source = input.map((p) => ({ ...p }));
       autoParts = [];
       autoTarget = -1;

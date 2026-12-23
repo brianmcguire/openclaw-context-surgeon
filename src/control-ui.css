@@ -651,3 +651,15 @@
 .cs-answer select { max-width: 100%; margin-top: 3px; }
 .cs-answer summary:focus-visible { outline: 2px solid var(--cs-action); outline-offset: 2px; }
 .cs-answer textarea { min-height: 9rem; }
+.cs-answer .cs-diagnosis:not(:empty) {
+  border-inline-start: 3px solid var(--cs-action);
+  padding: 5px 10px;
+  line-height: 1.5;
+}
+.cs-answer .cs-diagnosis:empty { display: none; }
+.cs-answer label input[type="checkbox"] { width: auto; margin-inline-end: 4px; }
+.cs-inspect .cs-generate { margin-block: 8px; }
+.cs-generate summary { cursor: pointer; font-size: 14px; color: var(--cs-action); }
+.cs-generate select { max-width: 100%; margin: 4px 6px 4px 0; }
+.cs-generate textarea { min-height: 5rem; }
+.cs-answer label input[type="checkbox"] { padding: 0; flex: none; }
