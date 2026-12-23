@@ -695,3 +695,20 @@
   overflow: auto;
   padding: 8px 0;
 }
+
+.cs-inspect .cs-validation {
+  margin-block: 10px;
+  padding: 10px 12px;
+  background: var(--cs-panel);
+  border: 1px solid var(--cs-edge);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.cs-validation summary { color: var(--cs-action); cursor: pointer; font-weight: 600; }
+.cs-review .cs-validation form { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.cs-validation :is(select, input, textarea) { max-width: 100%; min-width: 0; }
+.cs-validation textarea { min-height: 9rem; width: 100%; }
+.cs-validation p { color: var(--cs-action); font-weight: 600; }
+.cs-validation button { margin: 3px 4px 3px 0; }
+.cs-validation label { display: block; }
+.cs-validation ol { padding-left: 1.25rem; }

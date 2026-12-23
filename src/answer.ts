@@ -106,7 +106,7 @@ export function locateEvidence(text: string, check: Check) {
   const query = [...terms(question)].filter(
     (x) => !key.has(x) && !ignored.has(x) && (x.length >= 3 || /\d/.test(x)),
   );
-  const matches: { start: number; score: number }[] = [];
+  const matches: { start: number; score: number; heading: number }[] = [];
   for (
     let i = text.indexOf(phrase, lo);
     i >= 0 && i + phrase.length <= hi;
@@ -123,7 +123,17 @@ export function locateEvidence(text: string, check: Check) {
       .split(/[\n.!?]/u)[0];
     const nearby = terms(left + " " + right);
     const score = query.filter((x) => nearby.has(x)).length;
-    matches.push({ start: i, score });
+    // A repeated line can name different things under different headings.
+    const above = text
+      .slice(Math.max(0, i - 240), i)
+      .split(/\r?\n/)
+      .at(-2)
+      ?.trim();
+    const heading =
+      above && above.length <= 96 && /^(?:#{1,6}\s|.+[:：]$)/u.test(above)
+        ? query.filter((x) => terms(above).has(x)).length
+        : 0;
+    matches.push({ start: i, score, heading });
   }
   if (matches.length === 1)
     return { start: matches[0].start, method: "source window" };
@@ -134,9 +144,72 @@ export function locateEvidence(text: string, check: Check) {
     matches[0].score >= Math.min(2, query.length)
   )
     return { start: matches[0].start, method: "question match" };
+  const leaders = matches.filter((m) => m.score === matches[0]?.score);
+  const headed = leaders.filter((m) => m.heading >= 2);
+  if (
+    leaders.length > 1 &&
+    headed.length === 1 &&
+    leaders.every((m) => m === headed[0] || !m.heading)
+  )
+    return { start: headed[0].start, method: "heading match" };
 }
 
-type Candidate = { parts: Part[]; radius: number; after: number };
+type Candidate = {
+  parts: Part[];
+  radius: number;
+  after: number;
+  kind: string;
+  cost: number;
+};
+
+// Try the complete assertion, then its immediate context. All spans use
+// source offsets. Never paste the question or its reference into a draft.
+function evidenceSpans(text: string, start: number, end: number, check: Check) {
+  const spans: { start: number; end: number; kind: string }[] = [];
+  const left = text.slice(0, start),
+    right = text.slice(end);
+  const boundary = /(?:[.!?。！？](?=\s)|\n)\s*/gu;
+  let a = 0;
+  for (const hit of left.matchAll(boundary)) a = hit.index + hit[0].length;
+  const stop = right.search(/[.!?。！？](?=\s|$)|\n/u);
+  const b = stop < 0 ? text.length : end + stop + Number(right[stop] !== "\n");
+  if (b - a <= 360 && (a < start || b > end)) {
+    spans.push({ start: a, end: b, kind: "sentence" });
+    const prev = text.slice(0, a).trimEnd();
+    const prior = prev.slice(prev.lastIndexOf("\n") + 1);
+    if (
+      prior.length &&
+      prior.length <= 120 &&
+      /^(?:#{1,6}\s|.+[:：]$)/u.test(prior.trim())
+    )
+      spans.push({
+        start: prev.length - prior.length,
+        end: b,
+        kind: "heading",
+      });
+    const next = text
+      .slice(b)
+      .match(/^\s{1,12}[^\n.!?。！？]{2,180}(?:[.!?。！？]|(?=\n|$))/u);
+    if (next)
+      spans.push({ start: a, end: b + next[0].length, kind: "explanation" });
+  }
+  const focus = check.focus;
+  if (
+    focus &&
+    focus.length <= 640 &&
+    text.indexOf(focus) === text.lastIndexOf(focus)
+  ) {
+    const at = text.indexOf(focus);
+    if (
+      at >= 0 &&
+      at <= start &&
+      at + focus.length >= end &&
+      focus.trim() !== check.phrase.trim()
+    )
+      spans.push({ start: at, end: at + focus.length, kind: "source passage" });
+  }
+  return spans;
+}
 export function answerOptions(
   parts: Part[],
   check: Check,
@@ -175,29 +248,49 @@ export function answerOptions(
   const prefix = Array.from(p.text.slice(0, start)),
     suffix = Array.from(p.text.slice(end));
   let blocked = false;
-  // Each trial starts from the same immutable handoff. Windows grow until
-  // the target passes with every previously correct answer still intact.
-  for (const radius of [32, 80, 160, 320, 640]) {
-    const span = {
-      start: start - prefix.slice(-radius).join("").length,
-      end: end + suffix.slice(0, radius).join("").length,
-    };
-    const ranges = merge([...p.ranges, span]);
+  // Order by actual handoff cost, including gaps and label rounding.
+  const spans = [32, 80, 160, 320, 640].map((radius) => ({
+    radius,
+    kind: "window",
+    start: start - prefix.slice(-radius).join("").length,
+    end: end + suffix.slice(0, radius).join("").length,
+  }));
+  for (const evidence of evidenceSpans(p.text, start, end, check))
+    spans.push({ ...evidence, radius: 0 });
+  // When the phrase already survived but lost its meaning, allow the
+  // complete reply as a last resort. Ties still require a specific source.
+  const allowFull = p.brief.includes(check.phrase);
+  if (allowFull)
+    spans.push({ start: 0, end: p.text.length, radius: 0, kind: "full reply" });
+  for (const { radius, kind, start: from, end: to } of spans) {
+    const ranges = merge([...p.ranges, { start: from, end: to }]);
     const brief = renderRanges(p.text, ranges);
     if (
       brief === p.brief ||
-      options.some((c) => c.parts[check.index].brief === brief)
+      options.some((c) => content(c.parts[check.index]) === brief)
     )
       continue;
     const next = parts.slice();
-    next[check.index] = { ...p, ranges, brief };
+    const full = brief === p.text;
+    next[check.index] = full ? { ...p, mode: "keep" } : { ...p, ranges, brief };
     const after = estimate(handoff(next));
     if (after > target) {
       blocked = true;
       continue;
     }
-    options.push({ parts: next, radius, after });
+    options.push({
+      parts: next,
+      radius: full ? 0 : radius,
+      after,
+      kind: full ? "full reply" : kind,
+      cost: after - before,
+    });
   }
+  options.sort(
+    (a, b) =>
+      Number(a.kind === "full reply") - Number(b.kind === "full reply") ||
+      a.cost - b.cost,
+  );
   return skip(
     options.length
       ? ""

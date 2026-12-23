@@ -175,7 +175,7 @@ test("a changed draft alone cannot count as a successful answer", () => {
       assert.ok(p.draft.includes(p.quiz.answer));
       return { status };
     };
-    const r = benchmark(messages, { initial, reader, goal: 1 });
+    const r = benchmark(messages, { initial, reader, goal: 1, holdout: 0 });
     assert.equal(calls, r.attempts + r.rechecked);
     assert.equal(r.accepted, Number(status === "pass"));
     assert.equal(r.expanded, 1);

@@ -1,3 +1,4 @@
+import { validationPanel } from "./validation.js";
 import { automaticWithRecovery } from "./recovery.js";
 import {
   answerPair,
@@ -165,6 +166,12 @@ export function inspection(
               (prior === 1 ? "answer" : "answers") +
               " preserved"
             : "Target verified · No other passing answers were rated for this message") +
+          " · " +
+          fmt(accepted.cost) +
+          " added tokens for this answer · " +
+          (accepted.kind === "full reply"
+            ? "Full reply restored"
+            : "Lowest-cost passing option") +
           (discarded
             ? " · " +
               discarded +
@@ -198,9 +205,18 @@ export function inspection(
           (trial.plan.method === "unique"
             ? "unique phrase"
             : trial.plan.method) +
-          " · up to " +
-          candidate.radius +
-          " characters per side",
+          " · " +
+          (candidate.radius
+            ? "up to " + candidate.radius + " characters per side"
+            : candidate.kind) +
+          " · " +
+          fmt(candidate.cost) +
+          " added tokens" +
+          (candidate.kind === "full reply"
+            ? " · Restores the entire message"
+            : step.attempt === 1
+              ? " · Lowest cost"
+              : ""),
       );
       const meta = create("div");
       meta.className = "cs-trial-cost";
@@ -274,7 +290,7 @@ export function inspection(
       result.textContent = trial.losses
         ? "Rolled back · A previous answer failed. Testing another passage."
         : trial.misses
-          ? "The answer still failed. Trying a wider passage."
+          ? "The answer still failed. Trying the next lowest-cost passage."
           : "Pending review · The draft stays unchanged until all required answers pass.";
       lead.focus();
     }
@@ -448,6 +464,7 @@ export function inspection(
         notice.textContent = "That phrase is already checked.";
         return;
       }
+      validation.reset();
       checks.push({
         index,
         question: quiz.question.trim(),
@@ -490,6 +507,11 @@ export function inspection(
     notice,
   );
   clearGeneration();
+  const validation = validationPanel(() => ({
+    parts,
+    auto: autoParts,
+    checks,
+  }));
   tests.append(
     create("h2", "Memory retention"),
     score,
@@ -499,6 +521,7 @@ export function inspection(
     generator,
     feedback,
     reviewPanel,
+    validation.panel,
     create(
       "small",
       "Checks match exact text in the same message. They do not measure a model’s recall or verify meaning.",
@@ -509,7 +532,8 @@ export function inspection(
   let parts: Part[] = [];
   let autoParts: Part[] = [];
   let source: Part[] = [];
-  let autoTarget = -1;
+  let autoTarget = -1,
+    lastDraft = "";
 
   let selected = 0,
     column = 2,
@@ -673,6 +697,7 @@ export function inspection(
       feedback.textContent = "This phrase is already checked.";
       return;
     }
+    validation.reset();
     checks.push({ question: q, phrase: p, index });
     selected = checks.length - 1;
     column = 2;
@@ -798,6 +823,8 @@ export function inspection(
       clearReview();
       checks = example ? exampleChecks.map((c) => ({ ...c })) : [];
       parts = input;
+      validation.reset(input);
+      lastDraft = "";
       clearGeneration();
       generator.open = false;
       message.replaceChildren(
@@ -825,6 +852,8 @@ export function inspection(
     },
     usageLabel,
     update(input: Part[], draft: string, target: number) {
+      if (draft !== lastDraft || target !== autoTarget) validation.reset();
+      lastDraft = draft;
       parts = input;
       panel.hidden = !parts.length;
       if (!parts.length) {
